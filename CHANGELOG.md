@@ -2,6 +2,25 @@
 
 本项目在 2026-11-22 从零迭代到 2.0，同日继续到 3.7；以下是可复现的功能节点。
 
+## Unreleased — 飞机「盘旋不攻击也不返航」：Ares 不丢飞机的非法目标
+
+**反馈**：实机偶发 AI 飞机飞到目标上空长时间盘旋，既不攻击也不返航。
+
+**根因**：Ares 的 `TechnoClass_Update_ZeroOutTarget`（10056D80）对 `Aircraft` **跳过**通用的
+「每 16 帧丢掉 `Illegal`/`Cant` 目标」处理（`VERA20K-src/src/sim/world/techno_ai/common_body.rs:873-881`）。
+飞机一旦持有 `GetFireError` 恒为 `Cant`/`Illegal` 的目标，`Mission_Attack` 就会
+`1 → 10 → 1` 无限重试（还有弹药时 `exit_visit` 直接回 1，不返航），或原地 `4 → 4`，
+表现为悬停。确定性测试已复现：键关时 96 帧内 6 次回到 state 1、目标一直不清；
+键开 160 帧后目标被清、飞机离开 Attack。
+
+**修法**：`[General] AIAircraftLocalThreat=` 的同一步里补上飞机缺的那次丢目标——
+对持有实体目标做与实战一致的 `GetFireError`（不带射程）探针，`Illegal`/`Cant` 时清目标；
+换靶候选也走同一探针，**不会**装入不可开火的目标。键关时保持 Ares 原状（零售行为）。
+
+**影响面**：只影响键开启的电脑飞机；EMP 等**临时** `Cant` 期间也会中止攻击返航
+（与地面单位的既有行为一致）。测试：`aircraft_local_threat` 17 条（13 老 + 4 新）全绿，
+`target_scan` 5、`greatest_threat` 59 不回归，`cargo check` 绿。
+
 ## Unreleased — 基洛夫编队缩水：每队 8 → 3，同屏队数 3 → 2
 
 **反馈**：基洛夫太多，一队 8 架挤在一起影响观感。
