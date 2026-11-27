@@ -128,6 +128,17 @@ def edit_rules(retail_text: str, profile: str, base_target: int, sw_copies: int)
     r.set(general, "AISafeDistance", "12")
     r.insert_after_key(general, "AISafeDistance", "AIFriendlyDistance", "20")
     r.insert_after_key(general, "AISafeDistance", "AINearestEnemy", "yes")
+    # VERA extension: the retail team phase is `TeamDelays + 175 * HouseIndex`
+    # frames, so on a 120-slot map the last seats wait ~23 minutes for their
+    # first team and read as "this team never attacks". Cap the phase to the
+    # eight retail seat phases; games with eight or fewer houses are unchanged
+    # (docs/ai-mass-team-phase.md).
+    r.insert_after_key(general, "AINearestEnemy", "AIMassTeamPhase", "yes")
+    # VERA extension: a VERA-only key.  With it, computer aircraft in Attack
+    # pick the nearest threat inside their GuardRange instead of locking onto a
+    # far target and flying past the fight.  Retail has no such key, so a rules
+    # file that omits it behaves exactly like the official rules.
+    r.insert_after_key(general, "AIMassTeamPhase", "AIAircraftLocalThreat", "yes")
     r.set(general, "TargetDistanceCoefficientDefault", "-0.4")
     r.set(general, "AlliedBaseDefenseCounts", "10,10,10")
     r.set(general, "SovietBaseDefenseCounts", "10,10,10")
@@ -135,6 +146,12 @@ def edit_rules(retail_text: str, profile: str, base_target: int, sw_copies: int)
     r.set(general, "AIVirtualPurifiers", "4,2,0")
     r.set(general, "AIExtraRefineries", "0,0,0")
     r.set(general, "AISlaveMinerNumber", "2,2,2")
+
+    # VERA extension: retail gives the Kirov no GuardRange at all, while the
+    # aircraft in front of it use 30.  The new local-threat pass reads this key
+    # on the aircraft itself, so a slow bomber would turn for anything within
+    # 30 cells; 12 keeps it defending the base it is already over.
+    r.insert_after_key("ZEP", "Sight", "GuardRange", "12")
 
     # AIBaseSpacing lives in [AI], not [General]; keep retail 1 and assert.
     ai_base_spacing = r.get("AI", "AIBaseSpacing")
@@ -225,6 +242,17 @@ def edit_rules(retail_text: str, profile: str, base_target: int, sw_copies: int)
         raise SystemExit("UseMinDefenseRule")
     if r.get(general, "MinimumAIDefensiveTeams") != "0,0,0":
         raise SystemExit("MinimumAIDefensiveTeams")
+    if r.get(general, "AIAircraftLocalThreat") != "yes":
+        raise SystemExit("AIAircraftLocalThreat != yes (local-threat pass is off)")
+    if r.get("ZEP", "GuardRange") != "12":
+        raise SystemExit("ZEP GuardRange != 12")
+    # The two airport-bound aircraft keep retail's 30-cell guard radius; only the
+    # Kirov is tuned down.  JUMPJET (Rocketeer) still has no GuardRange at all.
+    for aircraft in ("ORCA", "BEAG"):
+        if r.get(aircraft, "GuardRange") != "30":
+            raise SystemExit("%s GuardRange != 30 (retail aircraft value changed)" % aircraft)
+    if r.get("JUMPJET", "GuardRange") is not None:
+        raise SystemExit("JUMPJET must stay without GuardRange (retail has none)")
 
     stats = {
         "profile": profile,

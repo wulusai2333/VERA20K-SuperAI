@@ -40,7 +40,11 @@ RETAIL_VALUE_EDITS = {
 
 #: Retail sections where we may *add* keys without touching any existing value.
 RETAIL_KEY_ADDITIONS = {
-    "General": {"aifriendlydistance", "ainearestenemy"},
+    "General": {"aiaircraftlocalthreat", "aifriendlydistance", "ainearestenemy",
+                "aimassteamphase"},
+    # The Kirov is the only retail aircraft without a guard radius; the VERA
+    # local-threat pass needs one on the aircraft it applies to.
+    "ZEP": {"guardrange"},
     "GACNST": {"spysat"}, "NACNST": {"spysat"}, "YACNST": {"spysat"},
     "GAPILE": {"aibuildcounts"}, "GAWEAP": {"aibuildcounts"},
     "NAHAND": {"aibuildcounts"}, "NAWEAP": {"aibuildcounts"},

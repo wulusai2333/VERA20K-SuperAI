@@ -2229,6 +2229,39 @@ def build_rules(source_dir, out_dir):
         else:
             raise SystemExit("AISafeDistance= not found")
 
+    # VERA extension: the retail team phase is `TeamDelays + 175 * HouseIndex`
+    # frames, so a 120-slot map's last houses wait ~23 minutes for their first
+    # team. Cap the phase to the eight retail seat phases.
+    if not any(l.startswith("AIMassTeamPhase=") for l in lines):
+        for i, line in enumerate(lines):
+            if line.startswith("AINearestEnemy="):
+                lines.insert(i + 1, "AIMassTeamPhase=yes\r\n")
+                break
+        else:
+            raise SystemExit("AINearestEnemy= not found")
+
+    # VERA extension: a VERA-only key.  With it, computer aircraft in Attack
+    # pick the nearest threat inside their GuardRange instead of locking onto a
+    # far target and flying past the fight.  Retail has no such key, so a rules
+    # file that omits it behaves exactly like the official rules.
+    for anchor in ("AIMassTeamPhase=", "AINearestEnemy="):
+        if any(l.startswith(anchor) for l in lines):
+            break
+    else:
+        raise SystemExit("AIMassTeamPhase= / AINearestEnemy= not found")
+    if not any(l.startswith("AIAircraftLocalThreat=") for l in lines):
+        for i, line in enumerate(lines):
+            if line.startswith(anchor):
+                lines.insert(i + 1, "AIAircraftLocalThreat=yes\r\n")
+                break
+
+    # VERA extension: retail gives the Kirov no GuardRange at all, while the
+    # aircraft in front of it use 30.  The local-threat pass reads the key on the
+    # aircraft itself, so a slow bomber would turn for anything within 30 cells;
+    # 12 keeps it defending the base it is already over.  Never overwrite a value.
+    if read_ini_value(lines, "ZEP", "GuardRange") is None:
+        insert_after_section_header(lines, "ZEP", "GuardRange=12\r\n")
+
     # Ore-free maps still fund the AI: refineries pay a trickle (oil derrick key).
     for refn in REFINERIES:
         insert_after_section_header(lines, refn, "ProduceCashDelay=60\r\n")
