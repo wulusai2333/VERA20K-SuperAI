@@ -86,6 +86,21 @@ packed = y * 1000 + x
 在所有「4×4 地基 + N 格余量都在菱形内」的格子里，取屏幕最左下角的一个
 （`x-y` 最小，再取 `x+y` 最大）。Flat 30/120 用 `N=2`，得到 `(19,256)` / `(19,506)`。
 
+**电脑起点同样要满足这两条，不只是玩家位。** 任何一家的起点放不下 4×4 建造厂地基，
+那家的 MCV 就落不了位：建造厂不落地，`production` 与 `ai_triggers_active` 永远不置位，
+工厂一直不产兵、一个 Team 都不抽（`sim/production/factory_ai.rs:88-94`、
+`sim/ai_team_creation.rs:236-248`）。`veramap.starts_deployable()` 就是这项判定
+（与 `deploy_cell()` 同一套菱形规则），`assert_flat120` 现在对**每个**起点都查。
+
+> 教训：`maps/SuperAI-FlatSnow-120-Center.yrm` 在 2026-11-27 之前有 **34 个起点
+> 展不开 4×4 地基**（30 个连格子都在菱形外），而当时的断言只查「起点落在地形记录里」。
+> `assert_flat120` 的旧版把「地形里有这一格」当成了「这一格能放基地」，两者不是一回事。
+>
+> **但别把「有几队电脑不出兵」记在这条缺陷头上**（2026-11-27 的误判）：那局的主因是引擎的
+> 首次组队计时器 `TeamDelays + 175 × 房序`，34 个坏起点只是被它掩盖的第二层问题；
+> 修好计时器之前，没有任何证据显示这 34 户单独制造过症状 —— 因为那些房子本来也要等
+> 8–23 分钟才会轮到第一次组队检查。
+
 反过来验证过：两张图上 29 / 119 个 AI 出生点全部落在菱形内，只有旧的
 玩家位 `(6,251)` / `(6,501)` 判在外面 —— 这正是「MCV 展不开、铁幕撒不到」的原因。
 `RUST_LOG=debug` 跑一局，日志里第 1 秒出现 `IRONBLST.SHP` 的帧解码，
@@ -232,14 +247,14 @@ ID=REPEAT,NAME,TRIGGER_ID
 
 ### 5.4 示例：每 60 秒按户清一次 AI 部队
 
-`AIHunt*` 现在是**每个电脑户一条触发器**，timer = `60 + (slot % 30) * 2` 秒，避免全图在同一帧回头。单户示例（slot 1，timer 62 秒）：
+`AIHunt*` 现在是**每个电脑户一条触发器**，timer = `300 + (slot % 30) * 2` 秒，避免全图在同一帧回头。单户示例（slot 1，timer 302 秒）：
 
 ```ini
 [Triggers]
 03000000=<none>,<none>,AIHunt000,0,1,1,1,0
 
 [Events]
-03000000=1,13,0,62
+03000000=1,13,0,302
 
 [Actions]
 03000000=1,6,0,4477,0,0,0,0,A
@@ -248,8 +263,8 @@ ID=REPEAT,NAME,TRIGGER_ID
 03000001=2,AIHunt000,03000000
 ```
 
-间隔来自 `build_maps.py` 的 `HUNT_INTERVAL`（60 秒，与 `veramap.trigger_block` 的默认值一致），
-错峰来自 `HUNT_STAGGER=2`；1 号电脑户 62 秒、29 号 118 秒，30 号回到 60 秒。
+间隔来自 `build_maps.py` 的 `HUNT_INTERVAL`（300 秒，与 `veramap.trigger_block` 的默认值一致），
+错峰来自 `HUNT_STAGGER=2`；1 号电脑户 302 秒、29 号 358 秒，30 号回到 300 秒。
 
 `build_maps.py` 的 `flat` / `ice` / `ice120` / `retrigger` 会把所有电脑 slot 都生成成这种单户触发器（120 人图 119 条）。
 
@@ -298,6 +313,12 @@ Resources=0
 
 这是未公开的取巧做法，引擎升级后偏移会变，需要重新搜索字节模式。
 优先使用 250 / 500 两种标准尺寸。
+
+> **160×160 是标准档**（`Width=4 Height=4`），不需要改 exe：`tools/sed/flat160.sed` 直接生成，
+> 得到 `LocalSize=2,5,160,160` / `Size=0,0,164,172`、56244 格。菱形记录集就是
+> `x+y ∈ [SizeW+1, SizeW+2·SizeH]` 且 `|x−y| ≤ SizeW−1`（用这条谓词复算 Snow / Flat200 /
+> Flat30 / Flat120 四张图，**集合完全相等**）。160 的 120 席图见
+> `SuperAI-FlatTemperate-120-Center.yrm`。
 
 ### 6.3 统一地形
 

@@ -25,9 +25,12 @@ from __future__ import annotations
 
 import argparse
 import collections
+import math
 import os
+import random
 import re
 import sys
+from fractions import Fraction
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -351,7 +354,37 @@ def nearest_neighbour_gaps(points):
     return sorted(gaps)
 
 
-def spread_points(cells, player, wanted, clearance=PLAYER_CLEARANCE):
+def angular_key(cells, player):
+    """Sort key: angle around the player, clockwise from the +x cell axis.
+
+    The lobby's Quick Team Setup deals a team **consecutive seats**, so the
+    only thing a map can do for "a team spawns together" is make consecutive
+    waypoint numbers cover a consecutive *patch of ground*.  Sorting the picks
+    by angle does exactly that: waypoints 1..k are one wedge of the ring.
+
+    Exact integers, no ``atan2``: each quadrant turns into a rational slope
+    (``Fraction``) that grows monotonically with the angle, so the order is the
+    same on every machine and a rebuild stays byte-identical.
+    """
+    px, py = player
+
+    def key(cell):
+        dx, dy = cell[0] - px, cell[1] - py
+        if dx > 0 and dy >= 0:
+            quadrant, slope = 0, Fraction(dy, dx)
+        elif dx <= 0 and dy > 0:
+            quadrant, slope = 1, Fraction(-dx, dy)
+        elif dx < 0 and dy <= 0:
+            quadrant, slope = 2, Fraction(-dy, -dx)
+        else:
+            quadrant, slope = 3, Fraction(dx, -dy)
+        return (quadrant, slope, dx * dx + dy * dy, cell)
+
+    return key
+
+
+def spread_points(cells, player, wanted, clearance=PLAYER_CLEARANCE,
+                  order="raster"):
     """Farthest-point sampling: even coverage, with a hole around the player.
 
     The player counts as an already-placed point in the distance field, not just
@@ -361,9 +394,21 @@ def spread_points(cells, player, wanted, clearance=PLAYER_CLEARANCE):
     to him (measured once: 3 cells away, i.e. a computer base sharing the
     player's start).
 
-    Deterministic: the seed is the cell furthest from the player (ties broken by
-    cell order) and every later pick scans ``cells`` in its given order, so a
-    rebuild of the same source produces the same list.
+    ``order`` decides what the start numbers mean.  ``raster`` (the old
+    behaviour) sorts the picks by ``(v, h)``, so consecutive seats are a band of
+    the screen; a team made of consecutive seats is then a band too, and a
+    player standing in the middle of that band is the nearest enemy of the band's
+    deep seats.  ``sample`` keeps the sampler's own order -- the seed is the cell
+    farthest from the player, every later pick is the cell farthest from
+    everything chosen so far -- so consecutive seats start far apart and a team
+    of consecutive seats is spread over the whole map instead.  ``sectors``
+    sorts by the angle around the player ([`angular_key`]), so consecutive
+    seats cover one angular wedge: that is the order a map wants when the
+    lobby's Quick Team Setup deals teams onto consecutive seats.
+
+    Deterministic either way: the seed is the cell furthest from the player
+    (ties broken by cell order) and every later pick scans ``cells`` in its given
+    order, so a rebuild of the same source produces the same list.
     """
     if wanted <= 0:
         return []
@@ -401,7 +446,10 @@ def spread_points(cells, player, wanted, clearance=PLAYER_CLEARANCE):
             distance = max(abs(hv[c][0] - ch), abs(hv[c][1] - cv))
             if distance < nearest[c]:
                 nearest[c] = distance
-    picks.sort(key=lambda c: (hv[c][1], hv[c][0]))
+    if order == "raster":
+        picks.sort(key=lambda c: (hv[c][1], hv[c][0]))
+    elif order == "sectors":
+        picks.sort(key=angular_key(picks, player))
     return picks
 
 
@@ -443,6 +491,21 @@ def assert_flat120(src, text, points, tile, sub, height, min_gap=8,
     if outside:
         problems.append("%d starts sit on cells the map does not have" % len(outside))
 
+    bounds = vm.playfield_bounds(text)
+    undeployable = [c for c in points if not vm.starts_deployable(bounds, c)]
+    if undeployable:
+        problems.append("%d starts cannot deploy a 4x4 yard in the playfield "
+                        "(first: %s)" % (len(undeployable), undeployable[0]))
+
+    # The engine caps a match at clamp([Basic] MaxPlayers, 8, 120), and a
+    # generated source always advertises the SED's `NumPlayers` (8).  A start
+    # list longer than that would be silently truncated.
+    declared_players = vm.get_value(text, "MaxPlayers", "0")
+    if not declared_players.strip().isdigit() \
+            or int(declared_players) < len(points):
+        problems.append("[Basic] MaxPlayers=%r cannot hold %d starts"
+                        % (declared_players, len(points)))
+
     gaps = nearest_neighbour_gaps(points[1:])
     if gaps and gaps[0] < min_gap:
         problems.append("computer starts only %d cells apart (floor %d)"
@@ -467,6 +530,38 @@ def assert_flat120(src, text, points, tile, sub, height, min_gap=8,
     if problems:
         raise SystemExit("flat map check failed: " + "; ".join(problems[:4]))
     return gaps
+
+
+def _rotation_score(cells, team_counts=(2, 3, 4)):
+    """Worst per-team spacing spread over the team splits, for one seat rotation.
+
+    Rotating the angular order changes only *where* the team seams fall, never
+    the set of starts, so it cannot fix a sparse region -- but it can stop one
+    team from owning all of it.  The score is the largest
+    ``max_team_median_gap - min_team_median_gap`` seen across the splits.
+    """
+    worst = 0
+    for team_count in team_counts:
+        teams = _seat_teams(len(cells), team_count)
+        medians = []
+        for team in range(team_count):
+            group = [cells[seat - 1] for seat in range(1, len(cells) + 1)
+                     if teams[seat] == team]
+            gaps = nearest_neighbour_gaps(group)
+            medians.append(gaps[len(gaps) // 2])
+        worst = max(worst, max(medians) - min(medians))
+    return worst
+
+
+def best_seat_rotation(points, team_counts=(2, 3, 4)):
+    """The cyclic shift of the angular order with the tightest team spacing."""
+    best, best_score = 0, None
+    for shift in range(len(points)):
+        rotated = points[shift:] + points[:shift]
+        score = _rotation_score(rotated, team_counts)
+        if best_score is None or score < best_score:
+            best, best_score = shift, score
+    return best, best_score
 
 
 def cmd_flat(args):
@@ -502,17 +597,46 @@ def cmd_flat(args):
             print("player start -> terrain centre (%d, %d)" % (x, y))
 
         if args.spread:
+            # Every start becomes a construction yard, and a yard whose 4x4
+            # footprint leaves the playfield diamond cannot deploy -- that house
+            # then never turns its production on.  Keep the sampler on cells that
+            # can deploy; the snow map shipped 34 starts that could not.
+            bounds = vm.playfield_bounds(text)
+            starts = [c for c in cells if vm.starts_deployable(bounds, c)]
+            if len(starts) < args.spread:
+                raise SystemExit("%d cells can deploy a 4x4 yard, need %d starts"
+                                 % (len(starts), args.spread))
             player = read_waypoints(text)[0]
-            points = spread_points(cells, player, args.spread)
+            points = spread_points(starts, player, args.spread,
+                                   clearance=args.player_clearance,
+                                   order=args.seat_order)
+            if args.seat_order == "sectors":
+                if args.seat_rotate == "auto":
+                    shift, score = best_seat_rotation(points)
+                    if shift:
+                        points = points[shift:] + points[:shift]
+                    print("sector rotation -> %d (worst spacing spread %d cells)"
+                          % (shift, score))
+                elif args.seat_rotate:
+                    shift = int(args.seat_rotate) % len(points)
+                    points = points[shift:] + points[:shift]
+                    print("sector rotation -> %d" % shift)
             all_points = [player] + points
             if len(all_points) != players:
                 raise SystemExit("%d waypoints for %d slots" % (len(all_points), players))
             text = vm.replace_waypoints(text, all_points, newline="\r\n")
             text = rebuild_header(text, all_points)
+            # The engine caps a match at `clamp([Basic] MaxPlayers, 8, 120)`
+            # (map/waypoints.rs player_capacity), so a 120-slot map that still
+            # advertises the source SED's 8 seats would have its last 112
+            # starts dropped.  The generated source always says 8.
+            text = vm.ensure_value(text, "MaxPlayer", str(players))
+            text = vm.ensure_value(text, "MaxPlayers", str(players))
             gaps = nearest_neighbour_gaps(all_points[1:])
-            print("computers: %d spread over %d cells, nearest-neighbour min %d "
-                  "median %d max %d"
-                  % (len(points), len(cells), gaps[0], gaps[len(gaps) // 2], gaps[-1]))
+            print("computers: %d spread over %d deployable cells (hole %d), "
+                  "nearest-neighbour min %d median %d max %d"
+                  % (len(points), len(starts), args.player_clearance,
+                     gaps[0], gaps[len(gaps) // 2], gaps[-1]))
 
     if args.move_player_corner or args.player_inside:
         left, top, width, height = vm.local_size(text)
@@ -548,11 +672,25 @@ def cmd_flat(args):
     )
 
     if args.player_center or args.spread:
-        gaps = assert_flat120(vm.read_text(args.src), text, read_waypoints(text),
-                              args.tile, args.sub, args.height)
-        ph, pv = vm.cell_to_hv(*read_waypoints(text)[0])
+        stems = read_waypoints(text)
+        if args.spread:
+            # The start list has two homes: [Waypoints] is what the game reads,
+            # [Header] is what the lobby lists.  A rebuild writes both, so they
+            # must agree cell for cell or the lobby offers starts the map does
+            # not have.
+            header = vm.section_body(text, "Header")
+            for index, (x, y) in enumerate(stems, start=1):
+                want = "%d,%d" % (((x - y) + 512) // 2, ((x + y) + 1) // 2)
+                got = vm.get_value(header, "Waypoint%d" % index, "").strip()
+                if got != want:
+                    raise SystemExit("header Waypoint%d is %r, [Waypoints] says %r"
+                                     % (index, got, want))
+        gaps = assert_flat120(vm.read_text(args.src), text, stems,
+                              args.tile, args.sub, args.height,
+                              clearance=args.player_clearance)
+        ph, pv = vm.cell_to_hv(*stems[0])
         closest = min(max(abs(vm.cell_to_hv(*c)[0] - ph),
-                          abs(vm.cell_to_hv(*c)[1] - pv)) for c in read_waypoints(text)[1:])
+                          abs(vm.cell_to_hv(*c)[1] - pv)) for c in stems[1:])
         print("checked: every cell is %d/%d at height %d, no objects left, "
               "starts %d cells apart at worst, closest computer %d cells from "
               "the player"
@@ -640,6 +778,316 @@ def cmd_info(args):
               % (len(records), tiles.most_common(3), heights.most_common(3)))
 
 
+def _seat_teams(count, teams):
+    """The house team of every seat, player first.
+
+    Index 0 is the player and stays teamless: a house with no team is nobody's
+    ally, which is the case the map has to survive.  The computers are dealt
+    onto ``teams`` contiguous seat blocks, exactly as the skirmish screen's
+    Quick Team Setup does.
+    """
+    rows = [None]
+    block, extra = divmod(count, teams)
+    for team in range(teams):
+        rows.extend([team] * (block + (1 if team < extra else 0)))
+    return rows
+
+
+def read_setups(path):
+    """The start and team of every computer seat from ``SkirmishSetups.ini``.
+
+    The file holds ``SlotNN=type,side,colour,start,team`` per computer row, with
+    ``-2`` for a random side/colour and for "no team", and
+    ``Player=side,colour,start,team`` for the player (unused here).  Returns two
+    dicts keyed by seat number: start waypoint and team.
+    """
+    starts, teams = {}, {}
+    with open(path, encoding="utf-8", errors="replace") as handle:
+        for line in handle:
+            line = line.strip()
+            if "=" not in line or line.startswith(";"):
+                continue
+            key, value = line.split("=", 1)
+            match = re.fullmatch(r"(?i)Slot(\d+)", key.strip())
+            if not match:
+                continue
+            fields = [field.strip() for field in value.split(",")]
+            if len(fields) < 5:
+                continue
+            try:
+                start, team = int(fields[3]), int(fields[4])
+            except ValueError:
+                continue
+            if start < 0:
+                continue
+            starts[int(match.group(1))] = start
+            teams[int(match.group(1))] = None if team == -2 else team
+    return starts, teams
+
+
+def _nearest_enemy_margin(points, teams, seat):
+    """How much farther the player is than the seat's nearest other enemy.
+
+    Positive means the seat picks someone else, negative means it picks the
+    player; the smallest positive value over a layout is the seat closest to
+    flipping.  The metric is ``AINearestEnemy``'s squared cell distance.
+    """
+    def squared(a, b):
+        return (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2
+
+    enemy = None
+    for j in range(len(points)):
+        if j == seat:
+            continue
+        if teams[j] is not None and teams[j] == teams[seat]:
+            continue
+        key = (squared(points[seat], points[j]), j)
+        if enemy is None or key < enemy[0]:
+            enemy = (key, j)
+    if enemy is None:
+        return None
+    return squared(points[seat], points[0]) ** 0.5 - enemy[0][0] ** 0.5
+
+
+def _component_count(cells, threshold):
+    """How many connected clumps these cells form at ``threshold`` cells.
+
+    Union-find over the pairwise straight-line distance.  One clump per team is
+    what "same team spawns together" means on a map; a team split in two shows
+    up here as 2, and on screen it is exactly the "team cut across the map"
+    report this tool exists for.
+    """
+    parent = list(range(len(cells)))
+
+    def find(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    limit = threshold * threshold
+    for i, a in enumerate(cells):
+        for j in range(i + 1, len(cells)):
+            b = cells[j]
+            if (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 <= limit:
+                ra, rb = find(i), find(j)
+                if ra != rb:
+                    parent[rb] = ra
+    return len({find(i) for i in range(len(cells))})
+
+
+def _angle_span(cells, player):
+    """The wedge (in degrees, centre and width) these cells occupy around the player."""
+    if not cells:
+        return 0.0, 0.0
+    px, py = player
+    angles = sorted(math.degrees(math.atan2(c[1] - py, c[0] - px)) % 360.0
+                    for c in cells)
+    largest_gap = 360.0 - (angles[-1] - angles[0])
+    for i in range(1, len(angles)):
+        largest_gap = max(largest_gap, angles[i] - angles[i - 1])
+    return (angles[0] + largest_gap / 2.0) % 360.0, 360.0 - largest_gap
+
+
+def _placement_report(points, teams, label):
+    """Per-team clustering for one seat -> start mapping.  True when it passes.
+
+    The test is geometric, not score-based: a team must be **one clump** (the
+    report this tool exists for is "a team cut in half"), and the teams must
+    hold the same number of starts (the lobby deals them evenly).  The
+    ally/enemy margin is printed as a diagnostic only: on a densely packed ring
+    a seat on the seam is by construction as close to its enemies as to its
+    allies, so a negative margin there says nothing about the layout quality.
+    """
+    groups = collections.defaultdict(list)
+    for seat in range(1, len(points)):
+        groups[teams[seat]].append(seat)
+    ok = True
+    parts = []
+    sizes = []
+    medians = []
+    for team in sorted(groups):
+        seats = groups[team]
+        cells = [points[seat] for seat in seats]
+        gaps = nearest_neighbour_gaps(cells)
+        median = gaps[len(gaps) // 2]
+        components = _component_count(cells, 1.5 * median if median else 1.0)
+        enemies = [seat for seat in range(1, len(points)) if teams[seat] != team]
+        worst, negatives = None, 0
+        for seat in seats:
+            ally = min((math.dist(points[seat], points[other])
+                        for other in seats if other != seat), default=None)
+            nearest_enemy = min((math.dist(points[seat], points[other])
+                                 for other in enemies), default=None)
+            # The player is teamless, so it is an enemy too.
+            to_player = math.dist(points[seat], points[0])
+            enemy = to_player if nearest_enemy is None else min(to_player, nearest_enemy)
+            if ally is None:
+                continue
+            margin = enemy - ally
+            worst = margin if worst is None else min(worst, margin)
+            if margin < 0:
+                negatives += 1
+        _centre, span = _angle_span(cells, points[0])
+        sizes.append(len(cells))
+        medians.append(median)
+        parts.append("T%d n=%d clumps=%d span=%.0fdeg nn=%d margin=%+.1f(%d neg)"
+                     % (team + 1, len(cells), components, span, median,
+                        -1e9 if worst is None else worst, negatives))
+        if components != 1:
+            ok = False
+    if sizes and max(sizes) - min(sizes) > 1:
+        ok = False
+    spread = (max(medians) - min(medians)) if medians else 0
+    parts.append("density spread %d cells" % spread)
+    print("  %-16s %s" % (label, " | ".join(parts)))
+    return ok
+
+
+def _auto_seat_order(cells, seed=20261127):
+    """Replay ``choose_battle_automatic_start``: random first, then farthest sum.
+
+    This mirrors the engine's default when every lobby Start is ``Auto``
+    (`scenario_bootstrap/start_positions.rs:713-749`): the first house takes a
+    *random* free start, every later one takes the free start whose total
+    distance to the already-taken ones is largest.  The point of replaying it
+    here is to show, with numbers, why the default scatters a team that the
+    lobby deals onto consecutive seats.
+    """
+    rng = random.Random(seed)
+    free = list(range(len(cells)))
+    first = rng.randrange(len(free))
+    picked = [free.pop(first)]
+    while free:
+        def total(index):
+            return sum(math.dist(cells[index], cells[taken]) for taken in picked)
+        best = max(free, key=lambda index: (total(index), -index))
+        free.remove(best)
+        picked.append(best)
+    return picked
+
+
+def cmd_audit(args):
+    """Replay who each computer picks as its enemy, for every team split.
+
+    The engine's rule, with ``[General] AINearestEnemy=yes`` (both mods set it),
+    is: a house with no enemy takes the nearest house that is not an ally, and
+    an anger tie goes to the nearer base centre.  Base centre = the start the
+    house was given, so this reads the start list and replays that choice.
+
+    What the result means, and what it does not: it is the ``enemy_house`` a
+    house would end up with **once it starts creating teams**.  It says nothing
+    about *when* that happens -- the engine phases every house's first team
+    check by ``TeamDelays + 175 * house index`` frames, so on a mass-game map
+    the late seats stay silent for many minutes no matter who their enemy is.
+    A run of zero here therefore does not promise that no computer ever
+    attacks the player before that delay: it promises that no computer *would
+    pick* the player as its target.  (Confusing the two cost this project a
+    whole wrong diagnosis on 2026-11-27 -- see CHANGELOG.)
+    """
+    text = vm.read_text(args.src)
+    points = read_waypoints(text)
+    if len(points) < 2:
+        raise SystemExit("map has no computer starts")
+    count = args.ai or (len(points) - 1)
+    if count + 1 > len(points):
+        raise SystemExit("map has %d starts, asked for %d computers"
+                         % (len(points) - 1, count))
+    points = points[:count + 1]
+
+    bounds = vm.playfield_bounds(text)
+    undeployable = [c for c in points if not vm.starts_deployable(bounds, c)]
+    ph, pv = vm.cell_to_hv(*points[0])
+    closest = min(max(abs(vm.cell_to_hv(*c)[0] - ph),
+                      abs(vm.cell_to_hv(*c)[1] - pv)) for c in points[1:])
+    gaps = nearest_neighbour_gaps(points[1:])
+    print("map       :", args.src)
+    print("starts    : %d (%d computers), player %s" % (len(points), count, points[0]))
+    print("spacing   : closest computer %d cells, computers %d-%d apart (Chebyshev)"
+          % (closest, gaps[0], gaps[-1]))
+    print("deployable: %d of %d starts keep a 4x4 yard in the playfield"
+          % (len(points) - len(undeployable), len(points)))
+
+    orders = {"map": list(range(len(points)))}
+    if args.setups:
+        starts, teams_from_file = read_setups(args.setups)
+        if starts:
+            order = [0]
+            for seat in range(1, count + 1):
+                order.append(starts.get(seat, seat))
+            if any(index >= len(points) for index in order):
+                raise SystemExit("%s names a start the map does not have"
+                                 % args.setups)
+            orders["setups"] = order
+
+    wanted = [int(part) for part in args.teams.split(",") if part.strip()]
+    if args.placement:
+        failed = False
+        for name, order in orders.items():
+            shuffled = [points[index] for index in order]
+            for team_count in wanted:
+                failed |= not _placement_report(
+                    shuffled, _seat_teams(count, team_count),
+                    "%s / %d teams" % (name, team_count))
+        if args.simulate_auto:
+            # The default when nobody touched the Start column: the engine's
+            # own random-first + farthest-sum assignment.  Replayed here to
+            # show, with numbers, that it cannot cluster a team.
+            auto = [0] + [1 + index for index in _auto_seat_order(points[1:])]
+            shuffled = [points[index] for index in auto]
+            scattered = False
+            for team_count in wanted:
+                scattered |= not _placement_report(
+                    shuffled, _seat_teams(count, team_count),
+                    "engine Auto / %d teams" % team_count)
+            print("  %s" % ("engine Auto splits the teams, as expected: an "
+                            "explicit start (or Team Starts) is required"
+                            if scattered else
+                            "engine Auto happened to cluster them; do not rely on it"))
+        if failed:
+            raise SystemExit("placement audit failed: a team is split or the "
+                             "teams are not evenly sized")
+        print("ok: every team holds one clump and the teams are evenly sized "
+              "(the ally/enemy margin is printed as a diagnostic; seam seats on "
+              "a dense ring are equidistant by construction)")
+        return
+    failed = False
+    for name, order in orders.items():
+        shuffled = [points[index] for index in order]
+        splits = {0: [None] + [None] * count}   # free for all: nobody is allied
+        labels = {0: "FFA"}
+        if name == "setups":
+            # The file names the teams itself, so replaying it once is enough.
+            splits[1] = [None if index == 0 else teams_from_file.get(index)
+                         for index in range(count + 1)]
+            labels[1] = "from file"
+        else:
+            for team in wanted:
+                splits[team] = _seat_teams(count, team)
+                labels[team] = "%d teams" % team
+        parts, tightest = [], None
+        for team in sorted(splits):
+            seats = vm.nearest_enemy_seats(shuffled, splits[team])
+            for index in range(1, count + 1):
+                margin = _nearest_enemy_margin(shuffled, splits[team], index)
+                if margin is not None and (tightest is None or margin < tightest):
+                    tightest = margin
+            parts.append("%s %d" % (labels[team], len(seats)))
+            if seats:
+                failed = True
+                print("  %-7s %-9s picks the player: %d seats %s"
+                      % (name, labels[team], len(seats), seats[:12]))
+        print("  order=%-7s %s  (tightest margin %.1f cells)"
+              % (name, " | ".join(parts), tightest if tightest is not None else 0.0))
+    if failed:
+        raise SystemExit("audit failed: a computer picks the player as its "
+                         "nearest enemy")
+    print("ok: no computer's nearest enemy is the player")
+    print("note: this is enemy selection, not when a house starts creating "
+          "teams (TeamDelays + 175 * house index gates that; see "
+          "AIMassTeamPhase in the mod rules)")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -693,6 +1141,23 @@ def main():
     flat.add_argument("--spread", type=int, default=0, metavar="N",
                       help="spread N computer starts evenly over the whole terrain "
                            "with farthest-point sampling (implies a rebuilt [Header])")
+    flat.add_argument("--player-clearance", type=int, default=PLAYER_CLEARANCE,
+                      metavar="N",
+                      help="cells no computer start may sit within, measured "
+                           "Chebyshev from the player (default %d)" % PLAYER_CLEARANCE)
+    flat.add_argument("--seat-order", choices=("raster", "sample", "sectors"),
+                      default="raster",
+                      help="raster = start numbers sorted by (v, h), so a team of "
+                           "consecutive seats is a screen band; sample = the "
+                           "sampler's own order, so consecutive seats start far "
+                           "apart; sectors = sort by the angle around the player, "
+                           "so consecutive seats cover one wedge of the ring (what "
+                           "the lobby's consecutive-seat teams need). Default raster")
+    flat.add_argument("--seat-rotate", default="auto",
+                      help="with --seat-order sectors: cyclic shift of the angular "
+                           "order, so the sparse stretch is not owned by one team. "
+                           "'auto' searches for the tightest per-team spacing, a "
+                           "number pins it, 0 disables")
     flat.set_defaults(func=cmd_flat)
 
     retrigger = sub.add_parser("retrigger", help="replace a map's trigger block")
@@ -712,6 +1177,26 @@ def main():
     uniform.add_argument("--height", type=int, default=4)
     uniform.add_argument("--terrain-newline", choices=("lf", "crlf"), default="lf")
     uniform.set_defaults(func=cmd_uniform)
+
+    audit = sub.add_parser(
+        "audit",
+        help="refuse a start layout in which a computer's nearest enemy is the player")
+    audit.add_argument("--src", required=True, help="map to read")
+    audit.add_argument("--setups", default="",
+                       help="SkirmishSetups.ini to replay the real seat->start and "
+                            "seat->team mapping (default: the map's own order only)")
+    audit.add_argument("--ai", type=int, default=0,
+                       help="computer seats in play (default: every start but the player's)")
+    audit.add_argument("--teams", default="2,3,4",
+                       help="team counts to replay, comma separated (FFA is always checked)")
+    audit.add_argument("--placement", action="store_true",
+                       help="report per-team clustering instead of enemies: one "
+                            "clump per team and every seat closer to an ally than "
+                            "to an enemy")
+    audit.add_argument("--simulate-auto", action="store_true",
+                       help="with --placement, also replay the engine's default "
+                            "random-first + farthest-sum Start assignment")
+    audit.set_defaults(func=cmd_audit)
 
     modes = sub.add_parser(
         "modes", help="assert every map in a folder carries the six GameMode filters")

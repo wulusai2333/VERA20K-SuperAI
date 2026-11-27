@@ -107,10 +107,14 @@ python tools/build_maps.py ice120 \
 vera20k.exe --generate-map --sed tools/sed/flat30.sed  --output Flat30-raw.yrm  --no-mod
 vera20k.exe --generate-map --sed tools/sed/flat120.sed --output Flat120-raw.yrm --no-mod
 vera20k.exe --generate-map --sed tools/sed/flat200.sed --output Flat200-raw.yrm --no-mod
+# 160 是引擎标准档（EXTENDED_SIZES=[160,250,350,500]，Width=4），不需要改 exe
+vera20k.exe --generate-map --sed tools/sed/flat160.sed --output Flat160-raw.yrm --no-mod
 ```
 
 > `flat200.sed` 需要 200 尺寸支持，见 [map-format.md](map-format.md#62-200200非标准尺寸)；
-> 没有改过生成器时，用 250×250 代替即可。
+> 没有改过生成器时，用 250×250 代替即可。`flat160.sed` 则是**标准档**，任何引擎版本都能直接生成。
+> 三个 SED 的 `NumPlayers=8` 只是给生成器一个安全的席位数（**不要写 120**：生成器会用
+> `EXTENDED_SIZES[level].max(dim_max)` 把尺寸顶大）；真正的 120 席由下一步的 `--spread` 重写。
 
 再改造成纯平观战图：
 
@@ -130,6 +134,16 @@ python tools/build_maps.py flat \
 python tools/build_maps.py flat \
   --src Flat120-raw.yrm --out maps/SuperAI-Flat120.yrm \
   --name "Super AI Flat 120" --players 120 --triggers full --player-inside 2
+
+# 温带 160 中心图：玩家正中、119 个电脑按角度扇区编号（同队聚集），再归一触发器
+python tools/build_maps.py flat \
+  --src Flat160-raw.yrm --out maps/SuperAI-FlatTemperate-120-Center.yrm \
+  --name "Super AI Flat Temperate 120 Center" --players 120 \
+  --tile 418 --sub 0 --height 4 \
+  --player-center --spread 119 --player-clearance 45 --seat-order sectors
+python tools/build_maps.py retrigger \
+  --src maps/SuperAI-FlatTemperate-120-Center.yrm \
+  --out maps/SuperAI-FlatTemperate-120-Center.yrm --players 120 --triggers full
 ```
 
 参数：
@@ -143,6 +157,10 @@ python tools/build_maps.py flat \
 | `--tile` / `--sub` / `--height` | 统一地形参数，默认 418 / 0 / 4 |
 | `--terrain-newline lf\|crlf` | 仅影响 `[IsoMapPack5]` 的换行，纯外观 |
 | `--game-modes "..."` | 写入 `[Basic] GameMode=` 的过滤名，默认即上面的 6 个；覆盖值必须仍含这 6 个 |
+| `--spread N` | 用最远点采样铺 N 个电脑起点，并重建 `[Header]` 的起点表 |
+| `--player-clearance N` | 电脑起点离玩家的最小切比雪夫距离（默认 12）；`--spread` 与 `assert_flat120` 共用这个值 |
+| `--seat-order raster\|sample\|sectors` | `raster`（默认）= 起点号按 `(v,h)` 屏幕顺序排；`sample` = 保留最远点采样的自然顺序，相邻座位天然相距很远；`sectors` = 按绕玩家的**角度**排序，相邻座位落在一片连续扇形里（大厅「快速队伍设置」按连续座位切队时，同队才会连成一片） |
+| `--seat-rotate auto\|N` | 仅 `sectors` 用：角度序的循环移位。`auto` 搜索「各队最近邻中位数差最小」的移位（本图选中 15，差值 4 格），`0` 关闭 |
 
 ### 2.3 只改地形
 
@@ -153,10 +171,28 @@ python tools/build_maps.py flat \
     --out maps/SuperAI-FlatSnow-120-Center.yrm \
     --name "Super AI Flat Snow 120 Center" \
     --players 120 --tile 696 --sub 0 --height 1 --terrain-newline crlf \
-    --player-center --spread 119
+    --player-center --spread 119 --player-clearance 60 --seat-order sample
+
+# 不能省：flat 写的触发器用 LF，retrigger 才按文件自身的 CRLF 重写一遍
+python tools/build_maps.py retrigger \
+    --src maps/SuperAI-FlatSnow-120-Center.yrm \
+    --out maps/SuperAI-FlatSnow-120-Center.yrm \
+    --players 120 --triggers full
 
 python tools/build_maps.py uniform --src raw.yrm --out flat.yrm --tile 418 --height 4
 ```
+
+两个非默认参数的由来（2026-11-27）：
+
+- **`--player-clearance 60`**：60 格空场 = 玩家到最近电脑 60 格（切比雪夫，欧氏约 43 格），
+  比原来的 12 格（实测最近 23 格）宽得多。引擎的 AI 选敌在 `[General] AINearestEnemy=yes`
+  下就是「最近的非同盟基地中心」，空场越宽，玩家越不可能被挑中。
+- **`--seat-order sample`**：队伍是按**连续座位**切块的。按 `(v,h)` 排序时 2 队的分块正好是
+  屏幕上的两条带，玩家落在带中间，这时无论空场多大，带深处的电脑最近的非同盟都是玩家
+  （实测 2 队恒 16–22 席）。改成采样顺序后，相邻座位天然相距很远，2/3/4 队的分块都散开
+  （实测全部 0 席）。
+- 起点候选**只取 4×4 建造厂地基能落进可玩区菱形**的格（`veramap.starts_deployable`）：
+  原来这张图有 34 个起点展不开，那 34 家电脑永远不落建造厂、工厂一直不产兵。
 
 ### 2.4 只补触发器
 
@@ -214,6 +250,37 @@ python tools/build_maps.py info --src maps/SuperAI-Flat120.yrm
 python tools/build_maps.py modes --dir maps
 ```
 
+起点布局的选敌审计（FFA + 2/3/4 队；任何一家电脑把玩家当「最近的敌人」就退出码 1）：
+
+```bash
+python tools/build_maps.py audit \
+  --src maps/SuperAI-FlatSnow-120-Center.yrm \
+  --setups "<游戏目录>/SkirmishSetups.ini"
+```
+
+判据就是引擎的规则：`[General] AINearestEnemy=yes` 下，一家没有敌人的电脑挑「最近的非同盟
+基地中心」，距离按格里欧氏平方算、同分算房序在前的（玩家排最前）。`--setups` 读上一局
+`SkirmishSetups.ini` 里真实存下的「座位 → 起点 / 队伍」，不给就只按地图自身的座位顺序查。
+
+同队是否**连成一片**（`sectors` 编号图必跑；PASS = 每队 1 个连通块且户数差 ≤1）：
+
+```bash
+python tools/build_maps.py audit --placement --simulate-auto \
+  --src maps/SuperAI-FlatTemperate-120-Center.yrm --teams 2,3,4
+```
+
+`--simulate-auto` 会把引擎默认 `Auto` 的重放结果一起打出来（首座随机 + 其余取最远距离和）：
+默认分配下每队 3–8 个连通块 —— 这就是「不点 Team Starts 就一定被劈开」的证据。
+要保证聚集，跑 `python tools/team_setup.py --teams 3`（写显式起点，先备份 `SkirmishSetups.ini`）。
+
+两个必须记住的边界（2026-11-27 的误判就是这么来的）：
+
+- **它算的是「选敌」，不是「出兵时机」**。一家房子要等 `TeamDelays + 175 × 房序` 帧才做
+  第一次组队检查（120 人图里末尾房子 20 分钟以上）；这期间「它会打谁」根本还没生效。
+  模组用 `[General] AIMassTeamPhase=yes` 把这段相位收回 8 个座位。
+- **结果只对 `--setups` 指向的那份存档成立**。大厅每重排一次起点，座位→起点/队伍就变了，
+  必须重跑。2026-11-27 16:00 那份存档复算是 3 席，不是 0。
+
 ## 4. 可复现性
 
 发布版（v3.13.5）与仓库内的构建脚本结果：
@@ -230,9 +297,11 @@ python tools/build_maps.py modes --dir maps
 | `SuperAI-Flat30.yrm` | 逐字节一致 |
 | `SuperAI-Flat120.yrm` | 逐字节一致 |
 | `SuperAI-Flat200.yrm` | 逐字节一致（构建时加 `--terrain-newline crlf`） |
+| `SuperAI-FlatSnow-120-Center.yrm` | 逐字节一致（269061 B，SHA256 `71F050C850883EDA54C59D3041CB795D392EE6D3BD501A4001EFAD84CEA541A7`；clearance 60 + `--seat-order sample`） |
+| `SuperAI-FlatTemperate-120-Center.yrm` | 逐字节一致（353506 B，SHA256 `BD1B1AA7C7731D05E63B78CE3EF03D41DB3FAF14A29D71C68456F44B9E973F98`；160×160、clearance 45 + `--seat-order sectors --seat-rotate auto`，本图选到移位 15） |
 
-> v3.13.5 的地图带 20 秒 AIHunt；当前仓库是 **60 秒、按户错峰**
-> （`60 + (slot % 30) * 2` 秒，每户一条触发器），因此表中地图产物不再与 v3.13.5 逐字节一致。
+> v3.13.5 的地图带 20 秒 AIHunt；当前仓库是 **5 分钟、按户错峰**
+> （`300 + (slot % 30) * 2` 秒，每户一条触发器），因此表中地图产物不再与 v3.13.5 逐字节一致。
 > `rulesmd.ini` / `aimd.ini` / `ares.csf` 仍一致。
 
 模组构建依赖原版规则文件的字节内容；不同语言版本（`rulesmd.ini` 被本地化修改过）

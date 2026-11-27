@@ -255,6 +255,50 @@ def deploy_cell(text: str, deploy: int = 4, margin: int = 2, rim: int = 2,
     return best[1], best[2]
 
 
+def starts_deployable(bounds, cell, deploy: int = 4) -> bool:
+    """True when a ``deploy``x``deploy`` yard fits with this start cell as the MCV.
+
+    A deployed yard lands at ``cell - (1, 1)`` (``deploy_origin_from_unit_cell``),
+    so the footprint is the ``deploy`` square from ``(x-1, y-1)``.  This is the
+    rule [`deploy_cell`] scans for, applied to a start handed to the engine: a
+    start that fails it cannot place its MCV on the playfield, which is what
+    leaves a computer house without the construction yard that turns its
+    production on.  ``deploy_cell`` picks such a cell; this checks one.
+    """
+    x, y = cell
+    return all(in_playfield(bounds, x - 1 + i, y - 1 + j)
+               for i in range(deploy) for j in range(deploy))
+
+
+def nearest_enemy_seats(points, teams):
+    """The seats whose nearest enemy is ``points[0]``, the player.
+
+    ``teams[i]`` is house ``i``'s team, or ``None`` for a house on its own
+    (a teamless house is nobody's ally).  Two houses are enemies when their
+    teams differ.  The metric is the engine's ``AINearestEnemy`` one -- the
+    squared cell distance between base centres, where a house's base centre is
+    the start it was given -- and an equal distance goes to the earlier house,
+    which the player is.  Returns seat indices into ``points``, ascending.
+    """
+    def squared(a, b):
+        return (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2
+
+    seats = []
+    for i in range(1, len(points)):
+        best = None
+        for j in range(len(points)):
+            if j == i:
+                continue
+            if teams[j] is not None and teams[j] == teams[i]:
+                continue
+            key = (squared(points[i], points[j]), j)
+            if best is None or key < best[0]:
+                best = (key, j)
+        if best is not None and best[1] == 0:
+            seats.append(i)
+    return seats
+
+
 # --------------------------------------------------------------- terrain
 def decode_terrain(text: str):
     """Decode [IsoMapPack5] into a list of [x, y, tile, sub, z, legacy]."""

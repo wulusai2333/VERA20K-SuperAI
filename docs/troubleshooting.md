@@ -20,6 +20,30 @@ vera20k.exe --probe --ra2-dir "<YR 数据>" --mod SuperAI
 - 检查 `config.toml` 是否还有 `mod = "SuperAI"`，或者模组菜单里是否选中。
 - Ares 必须是 **Auto** 或 **On**，否则 `AIBuildCounts` 等键会被忽略。
 
+### AI 行为像原版，模组好像没生效
+
+先看 `F:\Games\VERA20K\logs\ra2.log` 里有没有这一行：
+
+```text
+WARN vera20k::app::mods] Mod MassSkirmish did not finish its last start; playing without it once
+```
+
+- 这是引擎的保护，不是模组坏了：上一局**崩溃/强杀**会在 settings 目录留下 `mod-start.txt`
+  （游戏根目录 `F:\Games\VERA20K\mod-start.txt`），下一次正常启动就会**只跳过这一次**，
+  并顺手清掉记录。日志里此时加载的是零售 INI（`rulesmd.ini … from expandmd01.mix`、
+  `aimd.ini … from ra2md.mix`）。
+- 处理：**再启动一次游戏**即可（记录已清）。想立刻确认就删掉那个 `mod-start.txt`。
+- 验证模组真的生效（MassSkirmish 的字节数与零售不同）：
+
+```text
+Mod in use: Mass Skirmish AI 0.1.0 (…\Mods\MassSkirmish)
+Loading rulesmd.ini (742090 bytes) from loose:…\Mods\MassSkirmish\rulesmd.ini
+Loading aimd.ini (143074 bytes) from loose:…\Mods\MassSkirmish\aimd.ini
+```
+
+零售是 `aimd.ini 138538 bytes from ra2md.mix → localmd.mix`；看到零售那行就说明这次没加载模组。
+`tools/aircraft_probe.py run` 在捕获前后会检查这个记录并打印 `WARN`，避免把“跳过模组”误判成 AI 回退。
+
 ### 启动时报 Ares 相关错误
 
 模组声明了 `[Extensions] Ares=yes`，但引擎或数据不完整时可能拒绝加载。
@@ -44,6 +68,27 @@ Loaded CSF string table: ra2md.csf; supplements=["ares.csf"]
   `MISSING:'NOSTR:…'`）。
 
 ## 对局
+
+### 玩到一半游戏闪退（0xC00000FD）
+
+先分清“闪退”还是“卡死”：看 Windows 事件查看器 → Windows 日志 → 应用程序，
+找 `Application Error`（来源 `vera20k.exe`）。
+
+- 异常代码 **`0xC00000FD`** = 栈溢出（STATUS_STACK_OVERFLOW），不是内存/显卡问题；
+  VERA20k 0.4.1 里已确认有一条**飞机 dock 握手**的同步递归环，120 人 + 多 AI 时可能触发。
+  细节、符号化栈和补丁草案见 [vera20k-crash-2026-11-26.md](vera20k-crash-2026-11-26.md)。
+- 崩溃后系统会留 dump：`%LOCALAPPDATA%\CrashDumps\vera20k.exe.<pid>.dmp`。
+  用本仓库的工具直接符号化（不需要 WinDbg）：
+
+```powershell
+python tools/crash_symbolize.py --dump "$env:LOCALAPPDATA\CrashDumps\vera20k.exe.<pid>.dmp" --top 12 --exact --stack-order 25
+```
+
+它只读 dump 与 `vera20k.pdb`；**exe 与 pdb 必须来自同一次构建**（本机安装版与
+`F:\Games\VERA20K-src\target\release\vera20k.exe` 的 SHA256 相同才可用）。
+同时保留 `F:\Games\VERA20K\logs\ra2.log`（崩溃前的最后一段是最关键的现场）。
+
+- 临时规避：把同屏 AI 数降到 7–8；崩溃报告请附 dump 路径与 `ra2.log`。
 
 ### 一进地图就游戏结束
 
@@ -336,3 +381,20 @@ python -m pip install -r tools/requirements.txt
 - 用 `build_maps.py info` 看 `triggers` 数量。
 - 检查 `[Actions]` 第一个数字是不是动作条数、最后一位是不是航点字母。
 - 检查事件 13 的时间单位是秒，`[Tags]` 的 repeat 是 2。
+
+## 重任务并行纪律（避免整机卡死）
+
+2026-11-26 19:40 出现过一次整机卡死并导致 DSH 崩溃：同时跑了 2 个完整游戏捕获
+（每个数 GB 提交内存 + GPU），其间又连跑 5 次 `cargo test`（每次加载 9712 个用例的巨型 test 二进制）
+和 2 次 release 构建，提交上限（commit 51.5/62.9 GB）被打满，Windows 进入分页抖动。
+
+规则：
+
+1. **同时最多 1 个游戏捕获 + 1 个构建/测试**，不要叠 3 个以上重进程；
+2. 每个捕获结束显式清理子进程（`job_kill` 只杀 pwsh 包装）：
+   `Get-Process vera20k -ErrorAction SilentlyContinue | Stop-Process -Force`
+3. 监控内存用轻量计数器，别用全量枚举（会挂）：
+   `(Get-Counter '\Memory\Committed Bytes').CounterSamples.CookedValue/1GB`
+4. 只跑过滤子集测试（`--features tests-sim-p-s <filter>`），不在捕获运行期间做 release 构建；
+5. 覆盖 `vera20k.exe` 前确认没有残留进程（否则报“文件被占用”）。
+
