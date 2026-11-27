@@ -433,11 +433,15 @@ def boost_air_teams(doc: Aimd, air: dict[str, bool], log: list[str]) -> int:
                                         [(4 if unit in AIRPORT_AIRCRAFT else count, unit)
                                          for count, unit in units])
         else:
-            doc.set_value(team, "Max", "3")
+            # Kirov teams are the one pure-air shape that is not pad bound, and
+            # eight airships per team read as a swarm: three per team, one fewer
+            # team at a time.  Every other pure-air team keeps the old shape.
+            kirov = any(unit == "ZEP" for _, unit in units)
+            doc.set_value(team, "Max", "2" if kirov else "3")
             changed = []
             for count, unit in units:
                 if unit == "ZEP":
-                    count = 8
+                    count = 3
                 elif unit == "JUMPJET":
                     count = 10
                 elif unit in ("V3ROCKET", "DISK", "SCHP"):
@@ -762,6 +766,29 @@ def assert_aimd(doc: Aimd, air: dict[str, bool], base_target: int) -> dict:
         })
         if 4 not in shapes or 8 not in shapes:
             problems.append("expected 4- and 8-aircraft teams at Max=1, got %r" % shapes)
+
+    # Pure-air teams that are not pad bound: a Kirov team is three airships and
+    # at most two teams at a time (a swarm read badly); a Rocketeer team keeps
+    # ten and Max 3.
+    for team in team_ids:
+        units = _team_units(doc, team)
+        names = [unit for _, unit in units]
+        if not names or set(names) & AIRPORT_AIRCRAFT:
+            continue
+        if not all(_is_air(unit, air) for unit in names):
+            continue
+        if "ZEP" in names:
+            counts = [count for count, unit in units if unit == "ZEP"]
+            if counts != [3]:
+                problems.append("%s ZEP count %r (want [3])" % (team, counts))
+            if doc.get(team, "Max") != "2":
+                problems.append("%s Kirov Max %r (want 2)" % (team, doc.get(team, "Max")))
+        elif "JUMPJET" in names:
+            counts = [count for count, unit in units if unit == "JUMPJET"]
+            if counts != [10]:
+                problems.append("%s JUMPJET count %r (want [10])" % (team, counts))
+            if doc.get(team, "Max") != "3":
+                problems.append("%s Jumpjet Max %r (want 3)" % (team, doc.get(team, "Max")))
 
 
     normal = 0

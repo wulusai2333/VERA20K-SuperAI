@@ -130,11 +130,14 @@
   | --- | --- | --- | --- | --- |
   | `0CAC9EFC-G` Allied Harrier - H1 | 4×ORCA | 1 | `08A2135C-G` (:2380) | `0,5 / 49 / 0,7 / 0,1` (:1042) |
   | `ZAI-HVY-0CAC9EFC-G` Allied Harrier - H1 (Heavy) | 8×ORCA | 1 | `08A2135C-G` (:7538) | 同上（AITrigger `ZAIHVY00-G`，:7403） |
-  | `06BC359C-G` Soviet Kirov Medium | 8×ZEP | 3 | `ZAIATK-CY` (:4360) | `53/46×3/0,6/0,2/0,1/0,5/49` (:7419) |
-  | `0CA0380C-G` Soviet Kirov Hard | 8×ZEP | 3 | `ZAIATK-CY` (:4393) | 同上 |
-  | `06BC67BC-G` Soviet Anti-Grand Cannon | 8×ZEP | 3 | `ZAIATK-CY` (:4855) | 同上 |
+  | `06BC359C-G` Soviet Kirov Medium | 3×ZEP | 2 | `ZAIATK-CY` (:4360) | `53/46×3/0,6/0,2/0,1/0,5/49` (:7419) |
+  | `0CA0380C-G` Soviet Kirov Hard | 3×ZEP | 2 | `ZAIATK-CY` (:4393) | 同上 |
+  | `06BC67BC-G` Soviet Anti-Grand Cannon | 3×ZEP | 2 | `ZAIATK-CY` (:4855) | 同上 |
   | `0CA0486C-G` Allied Grizzly Attack - H3 | 10×JUMPJET | 1 | `ZAIATK-CY` (:2248) | 同上 |
   | `ZAI-AIR-0CA0486C-G` / `ZAI-AIR-0CA1683C-G` | 10×JUMPJET / 6×V3 | 3 | `ZAIATK-CY` (:7464/:7501) | 同上 |
+
+  > 编队注：基洛夫三类队在本轮由 8→**3** 架、`Max` 3→**2**（观感：8 架一队太密）；火箭兵/机场机未动。
+  > 该表是**当前数据事实**，随生成器同步（`tools/mass_skirmish_aimd.py::boost_air_teams`）。
 
   所以：**ZEP/JUMPJET 队**走 `53` 集结 + `46` 打建筑；**ORCA 队纯 `0,<quarry>`**，没有 `53`、没有 `46`。
   BEAG 队（`0CB1CDEC-G` Nation Korea - 1）`Max=0`（:3393）—— `at_max_teams` 判

@@ -2,6 +2,20 @@
 
 本项目在 2026-11-22 从零迭代到 2.0，同日继续到 3.7；以下是可复现的功能节点。
 
+## Unreleased — 基洛夫编队缩水：每队 8 → 3，同屏队数 3 → 2
+
+**反馈**：基洛夫太多，一队 8 架挤在一起影响观感。
+
+**改动**：`tools/mass_skirmish_aimd.py::boost_air_teams` 的纯空军分支改为——含 `ZEP` 的队伍
+每队 **3** 架、`Max=2`（原先 8 架 / `Max=3`）。火箭兵（10 架 / `Max=3`）与机场机
+（4 架 / `Max=1`，重队 8 架 / `Max=1`）**不变**。生成器补了断言：任何含 `ZEP` 的纯空气队必须
+是 `3` 架且 `Max==2`，火箭兵仍是 `10` 架且 `Max==3`。
+
+**影响面**：苏军后期空中压力下降，纯观感调优；不涉及引擎、索敌键与任何零售值。
+重建后 `aimd.ini` 的三个基洛夫 TaskForce 为 `0=3,ZEP`，
+`Soviet Kirov Medium` / `Soviet Kirov Hard` / `Soviet Anti-Grand Cannon` 的 `Max=2`；
+Mass Skirmish 的 `check_retail` 仍为 47 条（无新增）。
+
 ## Unreleased — 飞机/基洛夫为什么会锁「上百格外」的目标：飞机根本没有被动索敌
 
 **症状**：`SuperAI-FlatSnow-120-Center`，119 家电脑分 3 队，玩家在正中、周围 60 格空场。
