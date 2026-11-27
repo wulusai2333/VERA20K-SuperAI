@@ -64,7 +64,7 @@
 | 键 | 值 | 说明 |
 | --- | --- | --- |
 | `Allied/Soviet/ThirdBaseDefenseCounts` | **原版 `25/20/6`（苏、尤里 `25/22/6`）** | 2.4 起回原版：三个难度各自决定防御规模。想扩容**只调这里**（防御节点沿周长向外找位置，不破坏建造顺序） |
-| 空军队伍 `Max` / 每队飞机数 / 空军触发器权重 | `6`（机场队 `3`、基洛夫队 `3`）/ 机场 `4`、基洛夫 `3/4`、火箭兵 `6` / **×3** | 零售 11 支空军队伍全部 `Max=1`、每队 1–4 架、权重 40–70，所以一个 AI 同时最多只有一支空军；见 [playbook §15](ai-tuning-playbook.md#15-空军与防空部队为什么看不到以及怎么加32) |
+| 空军队伍 `Max` / 每队飞机数 / 空军触发器权重 | `6`（机场队 `3`、基洛夫队 `3`）/ 机场 `4`、基洛夫 `3/4`、火箭兵 `6` / **×3** | 零售 11 支空军队伍全部 `Max=1`、每队 1–4 架、权重 40–70，所以一个 AI 同时最多只有一支空军；见 [playbook §15](ai-tuning-playbook.md#15-空军与防空部队为什么看不到以及怎么加32)。**这一条只管「有没有飞机」，不管「打谁」** —— 索敌见下文[「空军索敌」](#空军索敌为什么-guardrange--aggressive-对飞机无效) |
 | 防空触发器权重 | **×2** | 只有 46/165 条触发器带防空单位；×2 后带防空队伍在抽签中的权重占比约 28% → 44% |
 | `[NASAM]` / `[NAFLAK]` 的防空值 | 零售 `0/0/25`（3.11.6 已回退） | 防御选型**先选类别再选建筑**：零售把盟/苏防空炮的地面值设为 0，使它们**只在 air 类别**里是候选；air 类别要求敌方空中占比超过我方防空覆盖，而 AI 之间几乎没有空军，所以它们几乎不会被选。3.10.x 曾给它们加地面值（25/10）让三类都候选，3.11.6 已回退——那是 hack，会让 AI 为打不到的地面威胁买防空；`assert_aa_defenses_competitive` 现在钉住零售 `0/0/25` |
 | **`[GAAIRC] AIBuildCounts`** | **`2,2,2`** | 零售没有这一键 ⇒ 每户只规划 **1 座**空指部 = 4 个停机位。机场型飞机（`ORCA`/`BEAG`）是 `AirportBound=yes` + `Ammo=1`：打一发就要落地补给，**没有空位就坠毁**，所以停机位才是空军的硬上限。2 座 = 8 个停机位 = 2 队 ×4 架；`AIRPORT_TEAM_MAX` 仍是 3、每队仍是 4 架。见 [playbook §16](ai-tuning-playbook.md#16-飞机为什么起飞就坠毁停机位是硬约束36-修掉) |
@@ -81,6 +81,46 @@
 > 若找不到前置已满足的防御类型，会**直接删掉这个节点**（不是延后）。
 > 验收只看日志里的实际落地数。
 > 2.6 起围墙已完全关闭，所以这 25/20/6（苏/尤里 25/22/6）个节点**全部**会变成真正的防御建筑。
+
+### 空军索敌：为什么 `GuardRange` / `Aggressive` 对飞机无效
+
+上一版本节把「飞机在 `Move` 上按 `GuardRange=30` 重扫」当成空军远目标的原因，**这条已证伪**
+（详见 [handoff-aircraft-targeting.md](handoff-aircraft-targeting.md) §3.1b）。一句话：
+
+> **AI 飞机的被动索敌是空集 —— 它扫得到，但一个候选都过不了类别门。**
+
+- 飞机没有 `+0x3C4` 掩码覆写（`VERA20K-src/src/sim/combat/greatest_threat.rs:1832`
+  `EntityCategory::Aircraft => literal`），被动索敌的掩码 **1** 原样透传；载具/步兵会在同一处
+  把自己武器的类别位 `|=` 进去，飞机不会。
+- 掩码 1 经 `threat_mask.rs:169-187 flags_for` 得到 **flags = 0**，`:203-209 admits_class` 于是
+  **每个类别都被拒**。引擎注释自证：`src/sim/world/techno_ai.rs:1334-1339`；测试
+  `src/sim/aircraft/dock_cycle_tests.rs:531-577` 断言「the scan takes nothing」。
+
+因此 **`GuardRange=` / `Aggressive=` / `Suicide=` / `Sight=` 都不改变飞机的目标**。
+`Aggressive=yes` 只决定「那次空扫描要不要跑」（`src/sim/world/techno_ai/target_scan.rs:457-467`）。
+上一版 §2 表里「空军队伍 `Max`/权重」那条仍然成立 —— 它管的是**有没有飞机**，不是**打谁**。
+
+**飞机的目标只剩两个来源**：①队伍脚本 focus（`src/sim/team_script_vm/actions.rs:3289` →
+`src/sim/mission/concrete_effects.rs:753`，准入无距离检查）；②还手（
+`src/sim/combat/world_receiver.rs:2067-2068` → `world_fire.rs:964-967`，非人类恒真）。
+①的两条路径都是**全图、无距离上限**：`0,<quarry>` 走 `ScanRange::NoCutoff`
+（`greatest_threat.rs:2706`），`46` 取全图最近的同类建筑（`actions.rs:2992/3081/3420`）。
+
+**新键如何生效**：`[General] AIAircraftLocalThreat=`（默认 `no` = 零售）。开启后，电脑 Aircraft 在
+`Attack` 中每 16 帧检查：实体目标距离 > 自身 `Threat_Range(mode 0)`（= `GuardRange=`；类型没有这个键时
+返回 0，扫描回落到 can-fire-at，即武器射程）时，用掩码 **0x39** 环形扫描自身（载具/步兵/建筑；
+**不能带 `0x8000`**——那是 Quarry 10 的硬门，只留可驻守建筑，见 `greatest_threat.rs:3224`），
+命中换成近目标并保持 `Attack`；**半径内无命中则保留队伍目标**（否则飞机永远无目标）。
+同一键下电脑 Aircraft 还手只认 `in_range`。
+数据侧配 `[ZEP] GuardRange=12`（基洛夫原本无此键，回落武器射程 1.5 格）。
+键语义与代价见 `VERA20K-src/docs/ai-aircraft-local-threat.md`。
+
+**取舍：跨图空袭是有意保留的，不要当成 bug 修掉**。零售的空军语义就是「飞向队伍给的那一个点」——
+飞机没有被动索敌，所以队伍 focus 是它唯一**可规划**的远目标来源（`actions.rs:2933` 的 `0,<quarry>` 与
+`:2992` 的 `46` 都是全图选点），另一条是命中后的还手。新键**只**在「半径内确实有威胁」时才换目标：
+它不会把「飞去地图另一头炸建筑」变成「只打家门口」，那是另一件事（会改变 AI 的进攻节奏与
+`AIDefensiveTeams` 配比）。想缩小空军活动半径，只能改队伍脚本的选点（`aimd.ini` 的 ScriptTypes），
+不是这个键的事。
 
 ### 维修厂与基地车
 
@@ -128,6 +168,7 @@ PCV  Prerequisite=YAWEAP,YAGRND    ; YADEPT 在原版被注释掉
 | `DissolveUnfilledTeamDelay` | 5000 | `2400` | 凑不齐的队伍 160 秒（15 帧/秒）后解散，腾出编制 |
 | `[AI] Paranoid` | yes | `no` | 电脑不抱团针对玩家 |
 | `AINearestEnemy`（VERA 扩展） | 否 | `yes` | 电脑选最近的敌人，FFA 会互殴 |
+| `AIMassTeamPhase`（VERA 扩展） | 否 | `yes` | 首次组队检查的相位从「每户 +175 帧」改成「复用零售 8 个座位相位」，见下方说明 |
 | `TargetDistanceCoefficientDefault` | `-10` | `-0.4` | AI 威胁评分里的距离惩罚。原版约 **39 格外**评分被 `max(1)` 钳成 1 分，而 `keep` 只在「严格大于」时替换，于是「最近」退化为「遍历顺序第一个 = 最老的敌方工厂」；`-0.4` 把钳制点推到约 **977 格**（大于交付地图最大战场 500×500 的 707 格对角），每远 10 格少 1024 分，距离项上最近者严格胜出（最终评分仍叠加 A–D 四项）。机制与局限见 §3.2 |
 
 > **`TeamDelays` 与 CPU / 寻路的关系**：它不是寻路定时器，而是「这户人家多久
@@ -136,6 +177,17 @@ PCV  Prerequisite=YAWEAP,YAGRND    ; YADEPT 在原版被注释掉
 > 目标扫描和团队脚本的执行次数就跟着涨。所以把间隔从 3 秒放宽到 20–40 秒、
 > 再把每户队伍上限压到 10，等于同时削掉了「组队频率」和「常备兵力」这两个源头。
 > 想更省可以继续加大 `TeamDelays`；想更热闹就动 `TotalAITeamCap`，别去动间隔。
+
+> **`AIMassTeamPhase`（VERA 扩展，2026-11-27）**：零售的 `HouseClass::SetDifficulty` 把每户
+> **第一次**组队检查排在 `TeamDelays + 175 × 房序` 帧。8 人局里这只是 24 秒–82 秒的错峰，
+> 但 120 人图有 119 个电脑户：房序 40 要等 8 分钟、房序 119 要等 **23 分钟**，而「快速队伍设置
+> → 3 队」是按连续座位切块的 —— 于是前 8 分钟只有 A 队在组队出兵，另外两队只建建筑
+> （建筑由 IQ 路径每帧放行，不经过这个计时器）。
+>
+> 开启该键后相位改成 `175 × (房序 % 8)`：≤8 户与零售**逐帧相同**，119 户全部在
+> `TeamDelays + 0..1225 帧`（困难档 ≈12–94 秒）内进入组队循环，仍分 8 个相位错峰。
+> 关掉（默认）就是零售行为，引擎侧 `tools/spatial_oracle/house_difficulty.json` 的
+> `team_timer` 期望值不变。引擎文档：`VERA20K-src/docs/ai-mass-team-phase.md`。
 
 ## 3. 队伍层（`aimd.ini`）
 

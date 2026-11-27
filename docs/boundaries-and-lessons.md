@@ -142,9 +142,19 @@
   `check_retail.py` 的对应白名单项。
 
 **给原版段追加键（12 个段，只加不改）**：
-`[General] AINearestEnemy`；`[GACNST]/[NACNST]/[YACNST] SpySat`；
+`[General] AINearestEnemy`、`[General] AIMassTeamPhase`；`[GACNST]/[NACNST]/[YACNST] SpySat`；
 `[GAPILE]/[GAWEAP]/[NAHAND]/[NAWEAP]/[YABRCK]/[YAWEAP] AIBuildCounts`；
 `[GAREFN]/[NAREFN]/[YAREFN] ProduceCashDelay/Amount`。
+
+**2026-11-27 新增的两条（仍属「只加键、不改零售值」）**：
+
+| 段 | 新增键 | 值 | 为什么必须加 | 登记位置 |
+| --- | --- | --- | --- | --- |
+| `[General]` | `AIAircraftLocalThreat` | `yes` | VERA 引擎键（默认 `no` = 零售）。飞机没有被动索敌（见 §四.7），只有这个键能让电脑飞机在 `Attack` 中改打半径内的近目标 | `rulesmd.ini:294`（两套模组同号）；`tools/check_retail.py:43-44` |
+| `[ZEP]` | `GuardRange` | `12` | 基洛夫是**唯一**没有 `GuardRange=` 的零售 **Aircraft 类**机型（`ORCA`/`BEAG` 都是 30；`JUMPJET` 是步兵、不算），没有这个键就回落武器射程 1.5 格，而本地威胁步读的正是 `Threat_Range(mode 0)`。没有这个键，键开了也换不到近目标 | `rulesmd.ini:11220`（MassSkirmish）/`:11632`（SuperAI）；`tools/check_retail.py:47` |
+
+> 注意：`[ZEP] GuardRange=12` 对**人类**基洛夫同样生效（键是单位级的，没有业主维度），
+> 这是本次唯一影响玩家的面。别把它当纯 AI 调优。
 
 **列表末尾追加（不改既有序号）**：
 `[VehicleTypes] 85/86`；`[SuperWeaponTypes] 13/14/15`。
@@ -451,6 +461,48 @@ RetargetSelf=no
    → 点了没反应、`RechargeTime=0` → 回落），构建期就断言掉。
 4. **改公共表前先列出所有使用者**，能隔离就隔离，不能隔离就问用户要不要承担。
 5. **发现方向错了就整体回滚**，不要"顺手把对方也关了"（那是越权，不是修复）。
+6. **归因先过三道闸：能不能观测、是不是同一件事、活跃区间对不对得上**
+   （2026-11-27「AI 仇恨」误判的完整案例）：
+
+   - **症状**：「119 家电脑分 3 队，只有一队出兵，另外两队『认了玩家』却不动不出兵」。
+   - **当时的判断**：把「认玩家」当成因果 —— 队伍分段后有一批电脑的最近非同盟是玩家
+     （复算 FFA 2 席、2 队 17 席、3 队 5 席、4 队 4 席），于是改地图加 60 格空场。
+   - **为什么错**：把**选敌结果**和**出兵时机**当成了同一件事。引擎里前者是
+     `AINearestEnemy` 的「最近非同盟基地中心」，后者是 `TeamDelays + 175 × 房序` 帧
+     —— 两套完全独立的机制。那局的真因是后者（房序 40 等 8 分钟、119 等 23 分钟）。
+   - **判定器（顺序照着走）**：
+     1. **这户有没有厂、有没有兵？** 有厂有兵 = 生产/组队闸门问题；无厂 = 部署或起点问题。
+     2. **队里有没有编制？** 没有一支 Team = 组队没发生（计时器 / `enemy=None` /
+        `ai_triggers_active`），此时谈「它去打谁」毫无意义。
+     3. **「活跃区间」和「差异区间」对不对得上？** 把「会选玩家的席位」按房序排一遍，
+        `[56, 64, 65, 75, 80]` 最小 56；而当时唯一在组队的 A 队是席 1–40 ——
+        **差异全部落在还没醒的区间里**，直接否掉「仇恨」假说。这一步最便宜、最致命。
+   - **教训**：凡是「A 不动，所以 A 认了 B」这类推理，都要先问「A 有没有能力动」。
+     本手册第 1 条（先分类再动手）在这里的版本是：**先分清「选择」与「时机」**。
+
+7. **「飞机锁了远处的目标」先问「飞机扫得到东西吗」—— 飞机的被动索敌是空集**
+   （2026-11-27「空中远目标」误判的完整案例）：
+
+   - **症状**：119 户图上，`ORCA`/`BEAG`/`ZEP` 经常把几十~上百格外的对象设为攻击对象，锁上就飞到底。
+   - **当时的判断**：`ORCA`/`BEAG` 有 `GuardRange=30`（武器射程只有 6），加上 `Aggressive=yes` 的队伍
+     在 `Move` 上会绕过 `CanPassiveAquire=no`，所以「航线上按 30 格重扫、选值钱不选近」。
+   - **为什么错**：**被放行的那次扫描一个候选都收不下**。飞机没有 `+0x3C4` 掩码覆写
+     （`VERA20K-src/src/sim/combat/greatest_threat.rs:1832` `EntityCategory::Aircraft => literal`），
+     被动索敌的掩码 1 经 `src/sim/combat/threat_mask.rs:169-187` 得到 **flags = 0**，
+     `:203-209 admits_class` 于是**每个类别都拒**。引擎注释自证于
+     `src/sim/world/techno_ai.rs:1334-1339`，测试 `src/sim/aircraft/dock_cycle_tests.rs:531-577`
+     断言 `attack_target.target().is_none()`「the scan takes nothing」。
+     ⇒ 改 `GuardRange=` / `Aggressive=` **不改变任何目标**，只会让人以为修好了。
+   - **同一类的第二个错**：把 `AirRangeBonus=4` 当成 `[General]` 键，算出「基洛夫被动半径 6.5 格」。
+     它其实写在 **`[FV]` 段**（`mod/MassSkirmish/rulesmd.ini:6655` 段头、`:6680` 键），
+     引擎按**单位自己的段**读（`VERA20K-src/src/rules/object_type/reader.rs:586`），四型飞机都没有它。
+   - **判定器**：**先证明「A 有能力选择」，再解释「A 选了谁」**。查索敌先查三件事：
+     ① 这个类别的掩码会不会被类别位覆写？② `flags_for(mask)` 是不是 0？③ `admits_class` 收不收？
+     三步都在 `greatest_threat.rs` / `threat_mask.rs` 里，五分钟能查完，比改数据再实测快得多。
+   - **教训**：凡是「A 锁了 B」的推理，都要先问「A 有没有可能选中 B」。
+     本手册第 1 条（先分类再动手）在这里的版本是：**先分清「门开着」与「门后有没有东西」** ——
+     `Aggressive` 那道门确实被绕过了（`src/sim/world/techno_ai/target_scan.rs:457-467`），
+     但门后是空的。修法见 `CHANGELOG.md` 的 `AIAircraftLocalThreat` 一节。
 
 ---
 

@@ -2,6 +2,275 @@
 
 本项目在 2026-11-22 从零迭代到 2.0，同日继续到 3.7；以下是可复现的功能节点。
 
+## Unreleased — 飞机/基洛夫为什么会锁「上百格外」的目标：飞机根本没有被动索敌
+
+**症状**：`SuperAI-FlatSnow-120-Center`，119 家电脑分 3 队，玩家在正中、周围 60 格空场。
+飞机（`ORCA`/`BEAG`）与基洛夫（`ZEP`）**经常把几十~上百格外的对象设为攻击对象**，而且一旦锁上就一路飞过去。
+只有肉眼观测，无捕获证据。
+
+**根因（引擎，不是数据）**：**AI 飞机的被动索敌是空集** —— 它扫得到，但一个候选都过不了类别门。
+
+- `VERA20K-src/src/sim/combat/greatest_threat.rs:1832`：`EntityCategory::Aircraft => literal`
+  —— 飞机没有 `+0x3C4` 掩码覆写，被动索敌的掩码 **1** 原样透传；`Unit`/`Infantry` 会在同一处
+  把自己武器的类别位 `|=` 进去，飞机不会。
+- `VERA20K-src/src/sim/combat/threat_mask.rs:169-187 flags_for`：掩码 1 落在
+  `1 & (0x100|4|0x1BA60|8|0x50) == 0` ⇒ **flags 字 = 0**；`:203-209 admits_class` 于是**每个类别都被拒**。
+- 引擎注释自证：`src/sim/world/techno_ai.rs:1334-1339`
+  「with no `+0x3C4` override its mask 1 gives a zero flags word, which the class gate
+  (`0x006F821A`) refuses for every candidate」。
+- 测试钉住：`src/sim/aircraft/dock_cycle_tests.rs:531-577`（`:564-567` 断言 `target().is_none()`）。
+
+所以 `GuardRange=` / `Aggressive=` / `Suicide=` / `Sight=` 对飞机**不产生任何候选**。
+`Aggressive=yes` 只决定「那次空扫描要不要跑」（`src/sim/world/techno_ai/target_scan.rs:457-467`）。
+AI 飞机的目标只剩两个来源：
+
+1. **队伍脚本 focus**：`src/sim/team_script_vm/actions.rs:3289` → `src/sim/mission/concrete_effects.rs:753`
+   （`entity.attack_target.set(...)`；准入只查存活/血量，`:586-611`，**没有距离**）；
+2. **还手**：`src/sim/combat/world_receiver.rs:2067-2068` → `src/sim/combat/world_fire.rs:964-967`
+   （改动前的判定；本修复后同一段在 `:968-977`）
+   （`if in_range || !human { return true; }`，非人类恒真；`ORCA`/`BEAG` 是 `CanRetaliate=no`，
+   只有 `ZEP`/`JUMPJET` 走得到）。
+
+**为什么是「上百格」而不是「几十格」**：两条队伍路径都**全图、无距离上限**。
+
+- `0,<quarry>`：`actions.rs:2933` → `:2716 team_quarry_threat` → 全图平扫
+  （`greatest_threat.rs:1433 let flat = mask & 3 == 0;`），距离闸门 `ScanRange::NoCutoff`
+  （`src/sim/combat/threat_range.rs:342-352`、`greatest_threat.rs:2706`）；
+  距离只降分不排除，`finish_score` 还把负分钳成 1（`:583-587`）⇒ **任何距离的候选都能中选**。
+- `46,<arg>`：`actions.rs:2992` → `team_find_target_building`（`:3081`）→ `target_building_pick`
+  （`:3124`），参数低 16 位是 BuildingType 序号、高 16 位是 mode（`:3087-3088`），
+  mode 2 = `i32::MAX − distance`（`:3420`）= **全图最近的同类建筑**。
+
+**为什么不重评（锁死就飞到底）**：
+
+- `target_scan.rs:350-361`：被动索敌只在 `Move`/`Guard`/`Harvest` 跑，`Mission_Attack` 期间 `Skip`。
+- Ares 下飞机**两条自动失效路径都被跳过**：`src/sim/world/techno_ai/common_body.rs:873-881`
+  （16 帧丢 `Illegal/Cant` 目标，Aircraft 直接 `return`）与
+  `src/sim/world/techno_ai.rs:1344-1345`（`let dropped = !rules.ares() && drop_airborne_target_step(...)`）。
+- 目标失效后队伍会**再全图扫一次**：`src/sim/team_script_vm.rs:1493-1511 forget` 清掉 focus/mission_target，
+  `actions.rs:2933` 的 quarry 分支**没有 `first` 门**，下次队伍更新就重扫。
+
+**修法**：引擎新增 VERA 键 `[General] AIAircraftLocalThreat=`（**默认 `no` = 零售行为**）。
+
+开启后，电脑拥有的 Aircraft 在 `Attack` 中每 **16 帧**检查一次：当前实体目标距离 > 自身
+`Threat_Range(mode 0)`（= `GuardRange=`；类型没有这个键时返回 0，扫描回落到 can-fire-at，
+即武器射程）时，用掩码 **0x39** 环形扫描自身
+（载具/步兵/建筑；**不能带 `0x8000`** —— 那是 Quarry 10 的硬门，只留可驻守建筑，
+`greatest_threat.rs:3224`），命中就换成近目标并保持 `Attack`；**半径内无命中则保留原目标**（否则飞机会因为
+「附近没人」永远无目标 —— 零售空袭语义）。同时跳过 `Ammo==0`、attack-move、airstrike、人类业主。
+同一个键下，电脑 Aircraft 的还手只认 `in_range`（不再走 `world_fire.rs:968-977` 的「非人类恒真」）。
+
+数据侧（两套模组，已落地）：`[General] AIAircraftLocalThreat=yes`
+（`mod/MassSkirmish/rulesmd.ini:294`、`mod/SuperAI/rulesmd.ini:294`）；
+`[ZEP]` 新增 `GuardRange=12`（`mod/MassSkirmish/rulesmd.ini:11220`、
+`mod/SuperAI/rulesmd.ini:11632`）—— 基洛夫原本没有这个键，回落武器射程 1.5 格；
+12 格让它「有近目标可换」，同时不给人类基洛夫离谱的被动射程。
+两个新键都已登记进 `tools/check_retail.py` 的 `RETAIL_KEY_ADDITIONS`
+（`"General"` 集合含 `aiaircraftlocalthreat`，`:43-44`；`"ZEP": {"guardrange"}`，`:47`），
+仍属「只加键、不改零售值」。
+
+**代价与边界**：
+
+- **键开启后旧录像不同步**（改了 `Attack` 期间的目标选择时序）；联机双方必须同 exe 同模组；
+  `rules_digest` 变化。
+- 引擎默认关，`[General]` 不写这个键时与零售逐帧一致。
+- 性能：每架电脑飞机每 16 帧一次环形扫描（半径 ≤ `GuardRange`），只在「目标已超距」时才扫，
+  不是每帧、不是全图。
+- `[ZEP] GuardRange=12` 是**给零售段加键**（原本无此键，不是改值），对**人类**基洛夫也生效：
+  它会主动索敌到 12 格。这是本改动唯一影响玩家的面。
+- 「非建筑的远处地面单位目标」**同样能由队伍脚本产生**，不是只能靠还手：`0,5`（mask `0x10`）
+  平扫吃载具/飞机、`0,4`（`0x8`）吃步兵、`0,3`（`0x40`）吃建筑+载具
+  （`docs/handoff-aircraft-targeting.md` §3.3b 表，`greatest_threat.rs:1974-1976`）。
+
+**验证（已执行，2026-11-27）**：
+
+```powershell
+cargo test -p vera20k-core --features test-focus,tests-sim-world-techno aircraft_local_threat  # 13 passed / 0 failed
+cargo test -p vera20k-core --features test-focus,tests-sim-world-techno target_scan           # 5 passed / 0 failed
+cargo test -p vera20k-core --features test-focus,tests-sim-combat-d-z greatest_threat          # 59 passed / 0 failed
+python -m tools.cargo_run -- check -p vera20k --lib --bins                                     # exit 0
+python tools\check_retail.py --retail-dir F:\Games\red2 --mod-dir mod\MassSkirmish             # 47（与改前基线相同，无新增）
+python tools\check_retail.py --retail-dir F:\Games\red2 --mod-dir mod\SuperAI                  # OK
+python tools\check.py --game-dir F:\Games\VERA20K --mod MassSkirmish                          # all maps OK
+python tools\aircraft_probe.py run --out "$env:TEMP\vera-air-fix-1" `
+  --map maps\SuperAI-FlatSnow-120-Center.yrm --ai 7 --ticks 6000 `
+  --observe Computer1,Computer4,Computer6 --types ORCA,BEAG,ZEP,JUMPJET                       # COMPLETE, 6001 帧
+python tools\aircraft_probe.py summary "$env:TEMP\vera-air-fix-1"                             # 9 架 ORCA 起飞/攻击/返航
+```
+
+无头捕获的边界（沿用交接文档）：`--ai ≤ 7`、capture 128 MiB 硬顶、本图首支空军队伍在
+≈5817 帧才出现，6000 帧窗口只覆盖 ORCA 的起飞与首次交战，`ZEP`/`BEAG` 需要更长窗口。
+「半径内换目标 / 无近敌保留 / 还手距离门」由 13 条确定性单测钉住，不依赖捕获。
+
+验收口径（已改，见 `docs/handoff-aircraft-targeting.md` §8）：**只要半径内存在威胁，目标必在半径内；
+半径内无威胁时保留队伍目标**。原文「目标距离 ≤ `GuardRange`」不可达 —— 飞机没有被动索敌。
+
+**回滚**：删掉两套模组的 `[General] AIAircraftLocalThreat=` 与 `[ZEP] GuardRange=` 即回到零售行为，
+引擎侧无需改代码（键默认关）。
+
+## Unreleased — 新图：温带草地 160×160 中心图，起点按扇区编号（同队聚集）
+
+**新建** `maps/SuperAI-FlatTemperate-120-Center.yrm`：TEMPERATE、草地砖 `418/0/4`、160×160
+（`LocalSize=2,5,160,160`、`Size=0,0,164,172`、56244 格全平）、120 席位、玩家正中 `(168,168)`、
+`MaxPlayers=120`、122 条触发器（揭图 + 铁幕 + 119 条按户猎杀）。**无矿**（沿用 Mass Skirmish 的
+ refinery 现金机制），所以三队的资源分布天然相等。
+
+**为什么之前的图会把一队劈开（源码结论，不是推测）**
+
+- 大厅每个座位的 Start **默认是 `Auto`**（`ui/skirmish_shell/state/player_name.rs:292-294`、
+  `state.rs:302-315`），而 `Auto` = **首座随机 + 其余取「到已占起点距离和最大」的空位**
+  （`scenario_bootstrap/start_positions.rs:713-749`，测试 `tests.rs:3917-3923` 明确断言
+  「第二房放在离第一房最远处」）。**它刻意打散**，与 waypoint 编号无关。
+- 「快速队伍设置 → 2/3/4 队」按**连续座位**切块；侧栏「Team Starts」才会做聚类优化
+  （`ui/skirmish_shell/state/team_starts.rs:38`：逐座最大化 `最近敌人距离 − 最近同盟距离`；
+  ≤8 起点穷举、>8 起点爬山）。
+- 引擎本体（`start_positions.rs`）**没有**任何「同队相邻」逻辑；`LaunchTeam` 只写同盟。
+
+**新图的解法**
+
+1. `tools/sed/flat160.sed`：160 是引擎标准档（`EXTENDED_SIZES=[160,250,350,500]`），**不改 exe**。
+2. `build_maps.py flat --seat-order sectors`：起点按**绕玩家的角度**排序（整数叉积 + `Fraction`
+   斜率，不用 `atan2`，跨机可复现），于是「连续座位」= 「图上连续的扇形」。`--seat-rotate auto`
+   再搜一个循环移位，让稀疏段不归某一队独占（本图选到 15，队间最近邻中位数差从 17 降到 4 格）。
+3. `build_maps.py flat` 补写 `MaxPlayer/MaxPlayers`：引擎按 `clamp(MaxPlayers, 8, 120)` 截断席位，
+   生成器只写 8，不补就只剩 8 席（`assert_flat120` 也加了这条断言）。
+4. `tools/team_setup.py`：把**显式起点**（玩家 0 号、座位 i 拿 waypoint i、队伍按连续块
+   2/3/4 分）写进 `SkirmishSetups.ini`，写前备份。这是让「同队聚集」**可保证**的唯一确定路径；
+   大厅点 Team Starts 是本布局下的另一条路（几何上最优解唯一，但 >8 起点是启发式）。
+5. `build_maps.py audit --placement [--simulate-auto]`：新判据。对 2/3/4 队输出每队的
+   连通块数、角度跨度、队内最近邻、户数；PASS = **每队 1 个连通块**且户数差 ≤1。
+   `--simulate-auto` 会把引擎 `Auto` 的重放结果一起打出来，作为「默认必然打散」的证据。
+
+**实测**
+
+| 队数 | 户数 | 每队连通块 | 角度跨度 | 队内最近邻中位数 | 队间差 |
+| --- | --- | --- | --- | --- | --- |
+| 2 | 60 / 59 | 1 / 1 | 183° / 166° | 20 / 20 | 0 格 |
+| 3 | 40 / 40 / 39 | 1 / 1 / 1 | 126° / 101° / 123° | 21 / 20 / 22 | 2 格 |
+| 4 | 30 / 30 / 30 / 29 | 1 / 1 / 1 / 1 | 97° / 83° / 67° / 98° | 24 / 20 / 20 / 24 | 4 格 |
+| 引擎 `Auto`（对照） | 同上 | **3–8 个** | 319–342° | 20–37 | 17 格 |
+
+**已知取舍**：玩家居中 + 队伍按扇区聚拢，靠内那一排会和玩家争「最近非同盟」——
+`audit` 实测 2 队 **29** 席、3 队 **3** 席、4 队 **1** 席会把玩家当最近敌人
+（把 `--player-clearance` 从 45 提到 60 会变成 43 / 4 / 1，即**空场越大、打玩家的越多**，
+因为环更薄、对面队更远）。这是「同队聚集」换来的，属于观赏图的正常代价。
+
+**可复现**：`353506 B`、SHA256 `BD1B1AA7C7731D05E63B78CE3EF03D41DB3FAF14A29D71C68456F44B9E973F98`，
+连建两次逐字节相同；`check.py --probe` 报 `starts=120`。
+
+## Unreleased — 「只有一队电脑出兵」的真根因：首次组队计时器按房序 ×175 帧
+
+**症状**（同上一条）：119 家电脑分 3 队时只有一队正常出兵，另外两队只建建筑、不产作战单位。
+
+**上一条的判断错了**：它把现象归因到「34 个起点展不开 + 队伍分段后选敌落在玩家身上」。
+实测否定：起点修好、60 格空场、`audit` 全部 0 席之后现象仍在 —— 本机 `logs\ra2.log`
+14:42 那一局的 119 个 MCV 落位 **119/119 命中新图**，证明用的确实是修好的图。那两项修复
+本身仍然成立（它们各自解决的是别的缺陷），但不是这条症状的因。
+
+**真根因（在引擎里）**：`HouseClass::SetDifficulty` 把每户**第一次**组队检查排在
+
+```text
+TeamDelays[难度] + 175 × 房序        帧
+```
+
+（`VERA20K-src/src/sim/house_state.rs:2715-2718`）。按 15 帧/秒换算：
+
+| 房序 | 第一次组队检查 |
+| --- | --- |
+| 1 | 355 帧 ≈ **24 秒** |
+| 40 | 7 180 帧 ≈ **8 分钟** |
+| 80 | 14 180 帧 ≈ **16 分钟** |
+| 119 | 21 005 帧 ≈ **23 分钟** |
+
+「快速队伍设置 → 3 队」按**连续座位**切块（A=1–40、B=41–80、C=81–119），所以前 8 分钟只有
+A 队进入组队循环，B 要 8–16 分钟、C 要 16–23 分钟 —— 与「只建建筑、不出兵」逐字吻合。
+建筑不受影响：`production` 由 `update_ai_activation` 每帧按 IQ 置位
+（`house_state.rs:2893-2902`，调用点 `sim/world/sim_frame_upkeep.rs:143`），
+作战单位却只由 Team 产出。
+
+**修法**：引擎新增 VERA 键 `[General] AIMassTeamPhase=`（默认 `no` = 零售行为）。开启后相位改为
+`175 × (房序 % 8)`：房序 ≤8 与零售**逐帧相同**，119 户全部在 `TeamDelays + 0..1225 帧`
+（困难档 `TeamDelays=180`，≈12–94 秒）内进入组队循环，仍分 8 个相位错峰。两个模组由生成器写入
+`AIMassTeamPhase=yes`（`[General]` 第 293 行，紧挨 `AINearestEnemy=yes`）：
+`tools/build_mass_skirmish.py`、`tools/build_mod.py`；`tools/check_retail.py` 的
+`RETAIL_KEY_ADDITIONS` 同步登记 `aimassteamphase`（仍属「只加键、不改零售值」）。
+
+**代价与边界**：
+
+- 改的是**游戏本体时序**：旧录像不同步；联机双方必须同 exe 同模组；`rules_digest` 变化。
+- 引擎默认关，`tools/spatial_oracle/house_difficulty.json` 的 `team_timer` 期望值不变。
+- `TeamDelays=180,270,360` 不动；之后每次重排仍是 `TeamDelays`，这一步只消掉**一次性**等待。
+
+**验证**：引擎 `cargo test --features tests-sim-h-o -- ai_mass_team_phase set_difficulty`
+（新用例：≤7 户相位与零售一致；8/40/80/119 户落到 `房序 % 8` 相位；`set_difficulty_matches_the_original`
+72 行 oracle 全绿）；`tools/check.py --mod MassSkirmish` 7 张图 probe 全过。
+
+## Unreleased — Flat Snow 120 Center：60 格空场 + 展得开的 119 个起点
+
+**症状**：`Flat Snow 120 Center` 里把 AI 分成 2/3/4 队，只有一队电脑正常出兵，
+其他队「认了玩家却不动、不出兵」。
+
+> **更正（2026-11-27，用户实测反馈后复核）**：本条当时把「只有一队电脑出兵」归因到这两条图面
+> 缺陷，**这个归因是错的** —— 真因是上一条那个引擎组队计时器（`TeamDelays + 175 × 房序`）。
+> 更要紧的是**「其他队伍认了玩家」这条判断撤回**：它是对「安静」的解读，不是观测到的选敌结果。
+>
+> 证据：用 `tools/veramap.nearest_enemy_seats()` 对当时那张旧图复算会选玩家的席位 ——
+> 3 队 `[56, 64, 65, 75, 80]`、2 队 `[65, 75, 77, 80, 87, 90, 91, 93, 99, 102, 103, 106, 113, 114, 115, 116, 119]`、
+> FFA `[65, 80]`、4 队 `[65, 75, 77, 80]`。**最小席位 56 / 65，全部落在 41 号以后的 B/C 队** ——
+> 也就是观察时还没开始组队的那两队；而当时唯一在出兵的 A 队（席 1–40）里**一家都没有**
+> 把玩家当敌人。所以那盘里「认玩家」在因果上根本不起作用，看起来像「锁定玩家却不打」的
+> 其实只是「还没轮到它开始组队」。
+>
+> 两条缺陷本身仍然真实存在（见下），但都**没有被单独观测到症状**。
+
+**当时查出的两条图面缺陷（都不是「只有一队出兵」的因）**：
+
+1. **34 个电脑起点展不开**。`assert_flat120` 当时只查「起点落在地形记录里」，没查
+   「4×4 建造厂地基在可玩区菱形内」。实测 30 个起点连格子都在菱形外、34 个放不下地基。
+   引擎的门控是：建造厂不落地 ⇒ `production` / `ai_triggers_active` 永远不置位 ⇒
+   该户工厂不产兵、一个 Team 都不抽（`sim/production/factory_ai.rs:88-94`、
+   `sim/ai_team_creation.rs:236-248`）。**这是真实缺陷**（那 34 户整局无厂），但在
+   2026-11-27 那局里被计时器掩盖，没有单独观测到症状。
+2. **2/3/4 队时有一批电脑把玩家当「最近的敌人」**。两套模组都开
+   `[General] AINearestEnemy=yes`（`rulesmd.ini:292`），规则是「最近的非同盟基地中心」，
+   队伍 = 同盟。用同一判据复算当时的地图：FFA **2** 席、2 队 **17** 席、3 队 **5** 席、
+   4 队 **4** 席。玩家离最近电脑只有 23 格，而队伍按连续座位切块时，2 队的分块正好是
+   屏幕上的两条带，玩家落在带中央。**这一条不再当作症状根因**：它是选敌结果，只在该户
+   开始组队之后才生效；保留它的理由只剩「用户明确要求开局没有电脑把玩家选为首要目标」。
+
+**改动**：
+
+- `tools/veramap.py`：新增 `starts_deployable()`（与 `deploy_cell()` 同一套菱形判定）与
+  `nearest_enemy_seats()`（按 `AINearestEnemy` 的欧氏平方距离 + 房序同分规则复算选敌）。
+- `tools/build_maps.py`：
+  - `flat --spread` 的候选格只取**4×4 地基能落进菱形**的格（本图 43080 格里 37260 个）；
+  - 新参数 `--player-clearance N`（默认仍是 12），`spread_points` 与 `assert_flat120` 共用；
+  - 新参数 `--seat-order raster|sample`：`sample` 保留最远点采样的自然顺序，相邻座位天然相距很远；
+  - `assert_flat120` 新增「每个起点都要能展开 4×4 建造厂」断言；
+  - 新命令 `audit`：FFA + 2/3/4 队，按地图座位顺序**和** `SkirmishSetups.ini` 的真实映射各算一遍，
+    任何一家电脑把玩家当最近的敌人就退出码 1。
+- `maps/SuperAI-FlatSnow-120-Center.yrm` 重建成 `--player-clearance 60 --seat-order sample`：
+  玩家仍在 (150,150)，最近电脑 **60 格**（原 23 格），电脑最近邻 **20–31 格**，
+  120/120 起点都能展开建造厂，269061 B、SHA256 `71F050C8…3D501A4`，连建两次逐字节相同。
+- **实测**：`build_maps.py audit` 在 2/3/4 队 + FFA 全部 **0 席**（地图顺序与真实存档映射都是 0），
+  最紧的一席余量 20.8 格。
+- **这组 0 说明什么、不说明什么**：它只说明「等每一户开始组队之后，没有任何一户会把玩家
+  选为首要目标」。它**不是**出兵时机的判据 —— 出兵时机由引擎的 `TeamDelays + 175 × 房序`
+  决定（见上一条）。把这两件事分开看，是 2026-11-27 那次误判的教训。
+- **而且这组 0 只对当时那份起始分配成立**：`audit --setups` 读的是存档里的座位→起点/队伍，
+  大厅每重排一次起点就要重跑。2026-11-27 16:00 的那份存档复算是 **3 席**
+  （team 0 的 16/22/28 席：离玩家 64.6/51.0/47.4 格，最近的敌方队席位在 70.6/63.8/57.3 格）——
+  队伍占连续地块时，靠玩家那一侧的队内侧席位仍可能把玩家算成最近的敌人。
+  想压到 0 就加大 `--player-clearance`（≈90 以上）或让队伍在座位上交错，别用连续切块。
+
+**已知边界**（写进 `docs/build.md`）：保证只对 **119 席满编**成立。几何上无法同时满足
+「玩家离所有人很远」和「只开少量 AI」——少而分散的 AI 里，离玩家最近的那家必然把玩家当
+最近的非同盟（N=7 时实测 1–2 席）。另外本判据只管**开局选敌**：交火后挨打会涨怒气改写敌人
+（`receiver_health.rs:417` → `update_anger_nodes`），那不是出生点能管的。
+
+**顺带纠错**：`docs/build.md` / `docs/map-format.md` 里的 AIHunt 间隔还写着 60 秒，
+代码是 `HUNT_INTERVAL=300`（5 分钟），一并改正。
+
 ## Unreleased — Mass Skirmish 转正为默认模组
 
 - **入库**：`mod/MassSkirmish` 与 `tools/build_mass_skirmish.py` / `tools/mass_skirmish_aimd.py`
@@ -447,6 +716,14 @@ Ares 分裂给的出膛速度是**竖直向下**的 1 雷普顿/帧，`homing::r
 `Range=200` 和 `GuardRange=200` 本来就是 200，但**视野只有 20 格时 200 格射程是摆设**——
 玩家单位只打自己看得见的目标，所以这次真正让它能打 200 的是 `Sight`。
 副作用：它在 200 格半径内开图（随身全图视野）。不想这样的话把 `Sight` 设成 40。
+
+> **更正（2026-11-27，读源码后）**：上面「真正能打 200 的是 `Sight`」**不对**。
+> **索敌路径不读 `Sight`**：`sim/combat/greatest_threat.rs`、`sim/world/techno_ai/target_scan.rs`、
+> `sim/world/aircraft_attack.rs`、`sim/world/aircraft/` 里的非注释引用数都是 **0**。
+> `Sight` 属于视野/探测系统（`sim::vision`、`sensor_lifecycle`），唯一被当「距离」用的一处是
+> 人类受害者的还手判定（`sim/combat/world_fire.rs:977`）。给到 200 的是 `GuardRange=` + 武器
+> `Range=`（本段自己第一句就写对了），`Sight` 只负责开图。这也意味着 `Sight` 不是「索敌半径」，
+> 别再拿它解释远处的目标 —— 见 `docs/handoff-aircraft-targeting.md`。
 
 **「子弹落点散布 50–100 格」为什么改成落在母弹身上**：引擎里子弹落点只能是母弹落点周围
 `AirburstSpread` 格内的**地图格，一格一颗**（`airburst.rs::cell_range`）；`Splits=` 支路的随机格
