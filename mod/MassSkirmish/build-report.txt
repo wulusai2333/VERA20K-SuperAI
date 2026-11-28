@@ -9,12 +9,15 @@ build_limit_removed=['GACNST', 'NACNST', 'YACNST', 'AMCV', 'SMCV', 'PCV', 'NAMIS
 yards_ai_build_this='yes'
 air_restrict_replace_time=15
 buildingtypes_dense={'GACNST': 2, 'NACNST': 25, 'YACNST': 300}
+keepalive_building={'row': '407', 'type': 'ZAIKEEP'}
 aibuildcounts={'GAPILE': 2, 'NAHAND': 2, 'YABRCK': 2, 'GAWEAP': 3, 'NAWEAP': 3, 'YAWEAP': 3, 'GAAIRC': 2, 'AMRADR': 2}
+total_ai_team_cap='14,14,14'
+aibuildcount_triples={'GAAIRC': (3, 2, 2), 'AMRADR': (3, 2, 2)}
 
-taskforces=135
-teamtypes=166
-scripttypes=89
-aitriggers=183
+taskforces=168
+teamtypes=203
+scripttypes=98
+aitriggers=244
 mixed_taskforces=['0617909C-G']
 mcv_teams=3
 superweapon_teams=9
@@ -22,7 +25,11 @@ decap_actions=[53, 46, 46, 46, 0, 0, 0, 0, 49]
 base_target=4
 5000_triggers=12
 ground_scaled=100
-aircraft_per_difficulty=[4, 4, 8]
+siege_teams=9
+v3_teams=1
+pruned={'teams': 9, 'triggers': 6, 'taskforces': 4, 'team2_cleared': 26}
+reclaimed={'reclaimed_existing': 7, 'reclaimed_new': 6}
+air_ladder={'1': {'teams': ['0CAC9EFC-G'], 'planes': 4, 'pads': 4}, '2': {'teams': ['0CAC9EFC-G'], 'planes': 4, 'pads': 8}, '3': {'teams': ['0CAC9EFC-G', 'ZAI-HVY-0CAC9EFC-G'], 'planes': 12, 'pads': 12}, '4': {'teams': ['0CAC9EFC-G', 'ZAI-HVY-0CAC9EFC-G'], 'planes': 12, 'pads': 16}, '5': {'teams': ['ZAI-HVY-0CAC9EFC-G', 'ZAI-AIR-12ORCA'], 'planes': 20, 'pads': 20}, '6': {'teams': ['ZAI-HVY-0CAC9EFC-G', 'ZAI-AIR-12ORCA'], 'planes': 20, 'pads': 24}, '7': {'teams': ['ZAI-HVY-0CAC9EFC-G', 'ZAI-AIR-20ORCA'], 'planes': 28, 'pads': 28}, '8': {'teams': ['ZAI-HVY-0CAC9EFC-G', 'ZAI-AIR-20ORCA'], 'planes': 28, 'pads': 32}, '9': {'teams': ['ZAI-HVY-0CAC9EFC-G', 'ZAI-AIR-20ORCA'], 'planes': 28, 'pads': 36}, '10': {'teams': ['ZAI-HVY-0CAC9EFC-G', 'ZAI-AIR-12ORCA', 'ZAI-AIR-20ORCA'], 'planes': 40, 'pads': 40}, '11': {'teams': ['ZAI-HVY-0CAC9EFC-G', 'ZAI-AIR-20ORCA'], 'planes': 28, 'pads': 44}, '12': {'teams': ['ZAI-HVY-0CAC9EFC-G', 'ZAI-AIR-20ORCA'], 'planes': 28, 'pads': 48}}
 
 log:
   split TF 0CE4DA9C-G -> 0CE4DA9C-G + ZAI-AIR-0CE4DA9C-G
@@ -31,12 +38,18 @@ log:
   doubled 100 ground task forces (scale=2, cap=20)
   added heavy air team ZAI-HVY-0CAC9EFC-G (8xORCA, 1 triggers)
   boosted 20 pure-air teams (orca='0CAC9EFC-G' heavy='ZAI-HVY-0CAC9EFC-G')
-  kept retail scripts on 7 airport-aircraft teams: 09B50C8C-G, 0CA7122C-G, 0CAC9EFC-G, 0CACFEFC-G, 0CB1CDEC-G, 0CB246CC-G, ZAI-HVY-0CAC9EFC-G
-  assigned ZAIATK-CY to 125 teams
-  split=2 ground=100 assigned=125 mcv=3 nation=10 cond4=56 always=6 counter=6
+  kept retail scripts on 21 airport-aircraft teams: 05FC019C-G, 05FC075C-G, 05FC7C8C-G, 06BC359C-G, 06BC67BC-G, 07C3092C-G, 07C460CC-G, 08B94EFC-G, 09B4E8BC-G, 09B50C8C-G, 0ABB14BC-G, 0CA0380C-G, 0CA7122C-G, 0CAC9EFC-G, 0CACFEFC-G, 0CB1CDEC-G, 0CB246CC-G, 0D020EFC-G, ZAI-AIR-0CA0486C-G, ZAI-AIR-0CA1683C-G, ZAI-HVY-0CAC9EFC-G
+  assigned ZAIATK-CY to 111 teams
+  pruned 9 teams, 6 triggers, 4 TaskForces, cleared 26 Team2 slots
+  reclaimed Korea 0CB1CDEC-G (4 BEAG, Max 1) + 7 existing teams + 6 new teams
+  air ladder: 18 ORCA triggers (2 old dropped), Korea row rewritten
+  heavy air tiers: 7 triggers, 7 old dropped
+  function teams: 7 rebuilt, 7 old triggers dropped
+  split=2 ground=100 assigned=111 siege=9 v3=1 mcv=3 nation=10 cond4=48 always=6 counter=6
+  ladders: air=18 heavy=7 ground=21 ground_units=8 functions=7
 
 mod.ini bytes=892 sha256=87e46fd3ab409ac7367d641720c678f720e3de02ab51dd60d80ccc4c55642585
-rulesmd.ini bytes=742153 sha256=5d01e2624302d23a9f7b86062ecac82198276ccec536c55222face0874f6009a
-aimd.ini bytes=144460 sha256=dc8baa3426de0952fea2fc0d8d0d984b9573c3b81621639b440abefeea138871
+rulesmd.ini bytes=742666 sha256=31bcb0d5694dd71cc74a6d4011c686cc8116b586d02f7b547b08d78be3b1120f
+aimd.ini bytes=180484 sha256=b8efc80a500e150daeed74942333e9f8de59340cabe4f242253629f569880478
 artmd.ini bytes=336535 sha256=e1f0378394313c04ebbd5073f47785ee3e46f1b3c62d65724e8f3c310ee7ba31
 mpmodesmd.ini bytes=964 sha256=62d3b5382891ff78b2104e869be8dd0fd8cd2497292d0979774d2397347327ad

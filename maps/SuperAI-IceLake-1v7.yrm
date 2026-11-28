@@ -4826,13 +4826,11 @@ DestroyableBridges=yes
 10=Neutral,CAOILD,256,212,42,64,None,1,0,1,0,0,None,None,None,0,0
 11=Neutral,CASLAB,256,191,41,64,None,1,0,1,0,0,None,None,None,0,0
 12=Neutral,CASLAB,256,166,43,64,None,1,0,1,0,0,None,None,None,0,0
-
+13=Neutral,ZAIKEEP,600,207,212,0,ZAIKEEPANCHOR
 [TaskForces]
 
 [Triggers]
 01000000=Americans,<none>,RevealAll,0,1,1,1,0
-01000020=Americans,<none>,IronCurtainStart,0,1,1,1,0
-01000010=Americans,<none>,IronCurtain,0,1,1,1,0
 03000000=<none>,<none>,AIHunt000,0,1,1,1,0
 03000010=<none>,<none>,AIHunt001,0,1,1,1,0
 03000020=<none>,<none>,AIHunt002,0,1,1,1,0
@@ -4840,11 +4838,9 @@ DestroyableBridges=yes
 03000040=<none>,<none>,AIHunt004,0,1,1,1,0
 03000050=<none>,<none>,AIHunt005,0,1,1,1,0
 03000060=<none>,<none>,AIHunt006,0,1,1,1,0
-
+01000030=<none>,<none>,ObserverAnchor,0,1,1,1,0
 [Events]
 01000000=1,13,0,1
-01000020=1,13,0,1
-01000010=1,13,0,10
 03000000=1,13,0,302
 03000010=1,13,0,304
 03000020=1,13,0,306
@@ -4852,11 +4848,9 @@ DestroyableBridges=yes
 03000040=1,13,0,310
 03000050=1,13,0,312
 03000060=1,13,0,314
-
+01000030=1,13,0,0
 [Actions]
 01000000=1,16,0,0,0,0,0,0,0
-01000020=1,109,0,0,0,0,0,0,A
-01000010=1,109,0,0,0,0,0,0,A
 03000000=1,6,0,4476,0,0,0,0,A
 03000010=1,6,0,4477,0,0,0,0,A
 03000020=1,6,0,4478,0,0,0,0,A
@@ -4864,11 +4858,9 @@ DestroyableBridges=yes
 03000040=1,6,0,4480,0,0,0,0,A
 03000050=1,6,0,4481,0,0,0,0,A
 03000060=1,6,0,4482,0,0,0,0,A
-
+01000030=1,14,0,4475,0,0,0,0,A
 [Tags]
 01000001=0,RevealAll,01000000
-01000021=0,IronCurtainStart,01000020
-01000011=2,IronCurtain,01000010
 03000001=2,AIHunt000,03000000
 03000011=2,AIHunt001,03000010
 03000021=2,AIHunt002,03000020
@@ -4876,7 +4868,8 @@ DestroyableBridges=yes
 03000041=2,AIHunt004,03000040
 03000051=2,AIHunt005,03000050
 03000061=2,AIHunt006,03000060
-
+01000031=0,SpectatorAnchor,01000030
+ZAIKEEPANCHOR=0,ObserverAnchor,01000030
 [Waypoints]
 0=27180
 1=145170
@@ -4886,7 +4879,6 @@ DestroyableBridges=yes
 5=201086
 6=256126
 7=203154
-
 [YuriCountry]
 IQ=0
 Edge=North
