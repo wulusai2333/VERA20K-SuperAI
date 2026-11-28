@@ -40,11 +40,11 @@
 
 ### 当前构建
 
-- `TF=168 / Team=203 / Script=98 / Trigger=244`
+- `TF=176 / Team=208 / Script=102 / Trigger=249`
 - `build-report.txt`：
   - `pruned={'teams':9,'triggers':6,'taskforces':4,'team2_cleared':26}`
   - `reclaimed={'reclaimed_existing':7,'reclaimed_new':6}`
-  - `total_ai_team_cap='14,14,14'`、`aibuildcount_triples={'GAAIRC':(3,2,2),'AMRADR':(3,2,2)}`
+  - `total_ai_team_cap='16,16,16'`、`aibuildcount_triples={'GAAIRC':(3,2,2),'AMRADR':(3,2,2)}`
   - `air_ladder`：1–2 座 4 架 / 3–4 座 12 架 / 5–6 座 20 架 / 7–9 座 28 架 / 10 座 40 架 / 11–12 座 28 架
 - 已安装到 `F:\Games\VERA20K\Mods\MassSkirmish`；安装后 `check.py` 在 IceLake 120 图 `all maps OK`（120 起手位）。
 - 回滚备份：
@@ -66,7 +66,7 @@ python tools/build_mass_skirmish.py ... --out mod/MassSkirmish        -> exit 0�
 ## 3. 已锁定决策
 
 - **只做 Hard**；Normal/Easy 只在无停机位风险的队上跟随（4A 仍 `111`，Kirov/幽浮 `111`；8A/12A/20 是 `001`）。
-- 队伍槽目标 **`TotalAITeamCap=14,14,14`**（已写入 rules，引擎顺序 Hard,Normal,Easy）。
+- 队伍槽目标 **`TotalAITeamCap=16,16,16`**（已写入 rules，引擎顺序 Hard,Normal,Easy；2026-11-29 由 14 提到 16，给武直三档与间谍队留并发）。
 - 三阵营走「**同职能换单位**」，苏/尤里没有对等物的 4 类（光棱/幻影/超时空/火箭兵/机场机）**只做盟军**，用 side 过滤，不造死队。
 - 空指部（Hard **3 座 = 12 pads**，不再改）：
   - 4A `==1..==4`、8A `>=3`、12A `==5/==6/==10`、20 `>=7`；`GAAIRC`+`AMRADR` 各一套触发（每户只建一种空指部）。
@@ -76,7 +76,7 @@ python tools/build_mass_skirmish.py ... --out mod/MassSkirmish        -> exit 0�
 - 重空军按各自生产建筑分档：Kirov（`NAWEAP`）1/2/>=3 座 → 1/2/3 架；幽浮（`YAWEAP`）1/2/3/>3 座 → 2/4/6/8 架。**每档 `Max=2`（可同时 2 队）**。
 - 反地面部队按各自生产建筑分档：恐怖机器人 `DRON`（`NAWEAP`，side 2）与脑车 `MIND`（`YAWEAP`，side 3），
   1/2/3/>3 座 → **4/6/8/10** 单位，`Max=1`，脚本 `ZAI-FN-GROUND`（`0,5 → 0,4 → 49`，只咬地面部队、不啃建筑）。
-- 6 类职能队 `condition=-1` + 单位 TechLevel 门槛；地面/职能队脚本用既有的 `ZAIATK-CY` / `ZAI-SIEGE-D` / `ZAI-FN-UNIT`。
+- 职能队 `condition=-1` + 单位 TechLevel 门槛；地面/职能队脚本用既有的 `ZAIATK-CY` / `ZAI-SIEGE-D` / `ZAI-FN-UNIT`。
 - 零售配对**不加条件**，只改本项目研究的队伍。
 - 不改单位 stats、warhead、Ammo、AirportBound。
 - 设计资产**不进构建**，但由 `--aimd` 门禁强制与产物一致。
@@ -87,9 +87,11 @@ python tools/build_mass_skirmish.py ... --out mod/MassSkirmish        -> exit 0�
 
 ### 已落地，不要回退
 
-- **P0 修复**：`BUILD_COUNT_TRIPLES` `(2,2,3)` → `(3,2,2)`（Hard=3 座 = 12 pads）；`TotalAITeamCap` 12→14；两条构建断言。
+- **P0 修复**：`BUILD_COUNT_TRIPLES` `(2,2,3)` → `(3,2,2)`（Hard=3 座 = 12 pads）；`TotalAITeamCap` 12→14→16；两条构建断言。
 - **空指部阶梯**：4A/8A/12A(`ZAI-AIR-12ORCA`)/20(`ZAI-AIR-20ORCA`)/Korea，共 19 条 `condition=1` 触发器。
 - **地面阶梯**：`ZAI-WF-{A,S,Y}{1..4}` + `ZAI-BR-{A,S,Y}{1..3}` = 21 队 21 触发器。
+- **武直阶梯**：`ZAI-HELI-S{1,2,3}`（SCHP，side 2），1/2/>=3 座 `NAWEAP` → 6/12/20 架，`Max=1`，脚本 `ZAI-HELI-WF`；三档权重 60/90/120，钉死不衰减。
+- **间谍队**：`ZAI-SPY-KEY`（1 SPY，side 1），`GATECH >=1` 触发，脚本 `ZAI-SPY-CY` 静态优先级 重工→兵营→电厂；权重 50 钉死。
 - **重空军分档**：Kirov 3 档、幽浮 4 档（复用原 TeamType，拆了共享 TF `05FC064C-G`/`07C034EC-G` 的两处）；**每档 `Max=2`**。
 - **反地面分档**（2026-11-28 二轮）：恐怖机器人 `ZAI-DRONE-S{1..4}`（DRON，side 2）、脑车 `ZAI-MIND-Y{1..4}`（MIND，side 3），4/6/8/10 单位、`Max=1`、脚本 `ZAI-FN-GROUND`；共 8 队 8 触发器。
 - **职能队**：12 光棱（`0A6E452C-G`）、10 防空×3（`05CAB5CC-G`/`05C566EC-G`/`05CACB7C-G`）、10 幻影（`0ACCD81C-G`）、10 超时空（`0CE334AC-G`）、30 火箭兵（`ZAI-AIR-0CA0486C-G`）。

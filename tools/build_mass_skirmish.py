@@ -215,14 +215,14 @@ Unsellable=yes
 Immune=yes"""
 
 
-def edit_rules(retail_text: str, profile: str, base_target: int, sw_copies: int) -> tuple[str, dict]:
+def edit_rules(retail_text: str, profile: str, max_bases: int, sw_copies: int) -> tuple[str, dict]:
     r = Rules(retail_text)
     general = "General"
 
     r.set(general, "BuildSpeed", ".025")
     r.set(general, "MultiplayerAICM", "100000,100000,100000")
     r.set(general, "TeamDelays", "180,270,360")
-    r.set(general, "TotalAITeamCap", "14,14,14")
+    r.set(general, "TotalAITeamCap", "16,16,16")
     r.set(general, "DissolveUnfilledTeamDelay", "2400")
     r.set(general, "UseMinDefenseRule", "no")
     r.set(general, "MinimumAIDefensiveTeams", "0,0,0")
@@ -279,6 +279,9 @@ def edit_rules(retail_text: str, profile: str, base_target: int, sw_copies: int)
         r.delete(mcv, "BuildLimit")
     for depot in REPAIR_DEPOTS:
         r.set(depot, "AIBuildThis", "yes")
+    # 坦克碉堡是动作 61 唯一能进的建筑；零售 AIBuildThis=no 让尤里 AI 的基地
+    # 计划永远不收它，盖特队就没有碉堡可进。只打开 AI 规划，不动任何数值。
+    r.set("NATBNK", "AIBuildThis", "yes")
     for refn in REFINERIES:
         r.set(refn, "ProduceCashAmount", "100")
         r.set(refn, "ProduceCashDelay", "60")
@@ -350,6 +353,8 @@ def edit_rules(retail_text: str, profile: str, base_target: int, sw_copies: int)
     for depot in REPAIR_DEPOTS:
         if r.get(depot, "AIBuildThis") != "yes":
             raise SystemExit("%s AIBuildThis != yes" % depot)
+    if r.get("NATBNK", "AIBuildThis") != "yes":
+        raise SystemExit("[NATBNK] AIBuildThis != yes")
     if r.get(general, "AIPickWallDefensePercent") != "0,0,0":
         raise SystemExit("AIPickWallDefensePercent")
     if r.get(general, "UseMinDefenseRule") != "no":
@@ -368,10 +373,11 @@ def edit_rules(retail_text: str, profile: str, base_target: int, sw_copies: int)
     if r.get("JUMPJET", "GuardRange") is not None:
         raise SystemExit("JUMPJET must stay without GuardRange (retail has none)")
     # VERA20K indexes every per-house-difficulty value as Hard,Normal,Easy.
-    # TotalAITeamCap is the concurrent-team ceiling per house, so 14 is the
-    # Hard plan's peak; Normal/Easy never reach it but read the same detail.
-    if r.get(general, "TotalAITeamCap") != "14,14,14":
-        raise SystemExit("TotalAITeamCap != 14,14,14 (engine order is Hard,Normal,Easy)")
+    # TotalAITeamCap is the concurrent-team ceiling per house.  The Siege
+    # Chopper ladder and the spy team each take one more concurrent slot, so
+    # the ceiling moves 14 -> 16 for every difficulty.
+    if r.get(general, "TotalAITeamCap") != "16,16,16":
+        raise SystemExit("TotalAITeamCap != 16,16,16 (engine order is Hard,Normal,Easy)")
     # One house builds one airfield type (GAAIRC or AMRADR, 4 pads each).  Hard
     # must plan three (12 pads) because the aimd fields a 4-plane plus an
     # 8-plane airport team there; two airfields would crash four aircraft.
@@ -384,7 +390,7 @@ def edit_rules(retail_text: str, profile: str, base_target: int, sw_copies: int)
 
     stats = {
         "profile": profile,
-        "base_target": base_target,
+        "max_bases": max_bases,
         "sw_copies": sw_copies,
         "build_limit_removed": list(YARDS + MCVS + SW_SECTIONS),
         "yards_ai_build_this": "yes",
@@ -392,17 +398,17 @@ def edit_rules(retail_text: str, profile: str, base_target: int, sw_copies: int)
         "buildingtypes_dense": {"GACNST": 2, "NACNST": 25, "YACNST": 300},
         "keepalive_building": {"row": keepalive_key, "type": "ZAIKEEP"},
         "aibuildcounts": BUILD_COUNTS,
-        "total_ai_team_cap": "14,14,14",
+        "total_ai_team_cap": "16,16,16",
         "aibuildcount_triples": BUILD_COUNT_TRIPLES,
     }
     return r.text(), stats
 
 
-MOD_INI = """[Mod]
+MOD_INI_TEMPLATE = """[Mod]
 Name=Mass Skirmish AI
 Version=0.1.0
 Author=VERA20K-SuperAI contributors
-About=Stage 1 prototype: official YR rules, 120-AI mass skirmish AI. BuildLimit was removed from construction yards, MCVs and superweapons because VERA20k's AI factory ignores it; it only constrained the human sidebar. The current throttle is AIRestrictReplaceTime=15 (1 second of lost-node replan delay, measured in-game to reduce overbuilding). AIBuildCounts remains a planning target (3 per superweapon type in Stage 1), not a hard cap. Construction yards stay AIBuildThis=yes: setting it to no empties the AI base-plan seed and makes the AI build only power/defences. Attacks leave immediately and decapitate construction yards first.
+About=Stage 1 prototype: official YR rules, 120-AI mass skirmish AI. BuildLimit was removed from construction yards, MCVs and superweapons because VERA20k's AI factory ignores it; it only constrained the human sidebar. The current throttle is AIRestrictReplaceTime=15 (1 second of lost-node replan delay, measured in-game to reduce overbuilding). AIBuildCounts remains a planning target (3 per superweapon type in Stage 1), not a hard cap. Construction yards stay AIBuildThis=yes: setting it to no empties the AI base-plan seed and makes the AI build only power/defences. The MCV expansion triggers stop firing at %(max_bases)d construction yards, so expansion is capped there; the base plan's own rebuild of a destroyed yard is not part of that cap. Attacks leave immediately and decapitate construction yards first.
 Terms=Tools and docs MIT; rules/maps are fan-derived, non-commercial use only.
 
 [Files]
@@ -414,6 +420,11 @@ Modes=mpmodesmd.ini
 [Extensions]
 Ares=yes
 """
+
+
+def mod_ini(max_bases: int) -> str:
+    """The mod manifest, naming the expansion cap the aimd actually ships."""
+    return MOD_INI_TEMPLATE % {"max_bases": max_bases}
 
 
 def sha256(path: str) -> str:
@@ -429,14 +440,19 @@ def main() -> int:
     parser.add_argument("--rules-dir", default=r"F:\Games\red2")
     parser.add_argument("--out", default=os.path.join("mod", "MassSkirmish"))
     parser.add_argument("--profile", choices=("stage1", "max"), default="stage1")
-    parser.add_argument("--base-target", type=int, default=None)
+    parser.add_argument("--max-bases", type=int, default=None,
+                        help="construction yards a house may reach; the MCV "
+                             "expansion triggers stop firing at this count "
+                             "(stage1 default 5, max profile 20)")
+    parser.add_argument("--base-target", type=int, default=None,
+                        help="deprecated alias of --max-bases")
     parser.add_argument("--sw-copies", type=int, default=None)
     args = parser.parse_args()
 
-    base_target = args.base_target or (4 if args.profile == "stage1" else 20)
+    max_bases = args.max_bases or args.base_target or (5 if args.profile == "stage1" else 20)
     sw_copies = args.sw_copies or (3 if args.profile == "stage1" else 20)
-    if base_target < 1 or base_target > 20:
-        raise SystemExit("--base-target must be 1..20")
+    if max_bases < 1 or max_bases > 20:
+        raise SystemExit("--max-bases must be 1..20")
     if sw_copies < 1 or sw_copies > 20:
         raise SystemExit("--sw-copies must be 1..20 (20 per type; 2 types = ceiling 40 per faction)")
 
@@ -447,7 +463,7 @@ def main() -> int:
     os.makedirs(args.out, exist_ok=True)
     retail_rules = open(os.path.join(args.rules_dir, "rulesmd.ini"), "rb").read().decode("latin-1")
     retail_aimd = open(os.path.join(args.rules_dir, "aimd.ini"), "rb").read().decode("latin-1")
-    rules_text, rules_stats = edit_rules(retail_rules, args.profile, base_target, sw_copies)
+    rules_text, rules_stats = edit_rules(retail_rules, args.profile, max_bases, sw_copies)
 
     rules_lines = rules_text.splitlines(keepends=True)
     air = ai.classify_units(rules_lines)
@@ -455,7 +471,7 @@ def main() -> int:
     ai.set_building_positions(building_positions(rules_text))
     # Hard's three airfields give 12 pads; Normal/Easy keep two (8 pads).
     ai.set_air_pads(12)
-    aimd_text, aimd_stats, log = ai.build_aimd(retail_aimd, base_target)
+    aimd_text, aimd_stats, log = ai.build_aimd(retail_aimd, max_bases)
 
     out = args.out
     with open(os.path.join(out, "rulesmd.ini"), "wb") as handle:
@@ -465,11 +481,11 @@ def main() -> int:
     shutil.copyfile(os.path.join(args.rules_dir, "artmd.ini"), os.path.join(out, "artmd.ini"))
     shutil.copyfile(os.path.join(args.rules_dir, "mpmodesmd.ini"), os.path.join(out, "mpmodesmd.ini"))
     with open(os.path.join(out, "mod.ini"), "w", encoding="utf-8", newline="\n") as handle:
-        handle.write(MOD_INI)
+        handle.write(mod_ini(max_bases))
 
     report = []
     report.append("MassSkirmish build report")
-    report.append("profile=%s base_target=%d sw_copies=%d" % (args.profile, base_target, sw_copies))
+    report.append("profile=%s max_bases=%d sw_copies=%d" % (args.profile, max_bases, sw_copies))
     report.append("rules_dir=%s" % args.rules_dir)
     report.append("")
     for key, value in rules_stats.items():
@@ -488,7 +504,7 @@ def main() -> int:
         handle.write("\n".join(report) + "\n")
 
     print("MassSkirmish: %s" % out)
-    print("  profile=%s base_target=%d sw_copies=%d" % (args.profile, base_target, sw_copies))
+    print("  profile=%s max_bases=%d sw_copies=%d" % (args.profile, max_bases, sw_copies))
     print("  TF=%d Team=%d Script=%d Trigger=%d" % (
         aimd_stats["taskforces"], aimd_stats["teamtypes"],
         aimd_stats["scripttypes"], aimd_stats["aitriggers"]))

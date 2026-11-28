@@ -48,7 +48,7 @@ python tools/check.py --game-dir F:\Games\VERA20K --mod MassSkirmish --only-map 
 | `BuildSpeed` | `.025`（约 1.5 秒/1000 信用点） |
 | `MultiplayerAICM` | `100000,100000,100000`（×1001） |
 | `TeamDelays` | `180,270,360`（12/18/24 秒） |
-| `TotalAITeamCap` | `12,12,12` |
+| `TotalAITeamCap` | `16,16,16` |
 | `DissolveUnfilledTeamDelay` | `2400` |
 | `UseMinDefenseRule` / Min / Max 防守队 | `no` / `0,0,0` / `0,0,0` |
 | 矿场 `ProduceCashAmount/Delay` | `100` / `60`（每 4 秒 +100） |
@@ -60,7 +60,7 @@ python tools/check.py --game-dir F:\Games\VERA20K --mod MassSkirmish --only-map 
 | --- | --- | --- |
 | `BuildLimit` | **已移除** | 从 3 个 yards、3 个 MCV、6 个超武段删除；AI 工厂不执行，保留只限制玩家 |
 | `GACNST/NACNST/YACNST` | `AIBuildThis=yes` | 必须保留基地计划种子；设为 no 会让 AI 只造电厂/防御 |
-| 扩建触发器条件 | Stage 1 `< 4`；max `< 20` | 3 条 5000 权重 `ZAIEXP01-03-G`，是目标不是硬上限 |
+| 扩建上限 | Stage 1 `< 5`；max `< 20` | 3 条 5000 权重 `ZAIEXP01-03-G` 的掩码；拥有数到上限后扩建永不命中。只管触发器，工厂补建不在内 |
 | 6 个超武 `AIBuildCounts` | Stage 1 `3,3,3`；max `20,20,20` | 基地计划目标数，不是实时拥有上限 |
 | 维修厂 | `AIBuildThis=yes` | 解锁 MCV |
 | 防御计划 | `10,10,10` | 从零售 25/20/6 降下来 |
@@ -192,7 +192,8 @@ Name=Mass Skirmish Decap
   不阻止 `Factory_AI` 新建；它能减轻超额建造/重建抖动，但 AI 仍可能超过 20。
 - `BuildLimit` 已移除；玩家侧边栏也不再受 20/1 的限制，可以造更多 MCV/超武。
 - `GACNST/NACNST/YACNST AIBuildThis=yes` 是基地计划种子，不能设为 no；否则 AI 只造电厂/防御。
-  平地 yard 仍可能出现，1 秒延迟只能缓解；要彻底禁止需引擎层区分“种子”和“额外直接建造”。
+   `平地 yard` 仍可能出现——那条路径是工厂对被拆掉的锚定厂的补建，不是扩建触发器，
+   本版本按设计不动它；扩建触发器侧已由掩码封在 `max_bases`，拥有数到上限后不再触发。
 - `AIBuildCounts` 是计划目标，不是实时上限；建筑被摧毁后仍会重建。
 - 1 秒延迟可能让被打残的 AI 恢复更慢；Stage 2 需要观察战局节奏。
 - 动作 46 的 dense index 依赖纯官方 `[BuildingTypes]`；以后加建筑必须重新断言。

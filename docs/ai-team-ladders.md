@@ -1,4 +1,4 @@
-# AI 队伍阶梯（空指部 / 地面 / 重空军 / 反地面 / 职能队）
+# AI 队伍阶梯（空指部 / 地面 / 武直 / 间谍 / 重空军 / 反地面 / 职能队）
 
 > **设计资产，不参与构建、不安装。** 但**由门禁校验实现**：
 > `python tools/check_team_ladders.py --aimd mod/MassSkirmish/aimd.ini --strict`
@@ -11,13 +11,15 @@
 
 ## 0. 一句话
 
-空指部按**座数**分档（并集）；战车工厂 / 兵营 / 基洛夫 / 幽浮 / 恐怖机器人 / 脑车按**各自生产建筑座数**分档
-（exclusive，同一座数只命中一档）；6 类纯职能队常驻（`condition=-1` + 单位 TechLevel 门槛）。
+空指部按**座数**分档（并集）；战车工厂 / 武直 / 间谍 / 兵营 / 基洛夫 / 幽浮 / 恐怖机器人 / 脑车按**各自生产或前置建筑座数**分档
+（exclusive，同一座数只命中一档）；职能队常驻（`condition=-1` + 单位 TechLevel 门槛）。
 
 | 段 | 建筑 | 模式 | 依据 |
 | --- | --- | --- | --- |
 | `[airfield]` | `GAAIRC` / `AMRADR` | exclusive · **并集** | 每户只建一种空指部（`AMRADR` 仅 Americans），两种各写一套条件行 |
 | `[war_factory]` | `GAWEAP` / `NAWEAP` / `YAWEAP` | exclusive | 按 side 1/2/3 各一套，同一座数只命中一档 |
+| `[siege_chopper]` | `NAWEAP` | exclusive | `SCHP` 是 JumpJet 车辆、由重工生产；1/2/>=3 座 → 6/12/20 架，3+ 固定 20 |
+| `[spy]` | `GATECH` | exclusive | `SPY` 的高科闸门；1 SPY，静态优先级 重工→兵营→电厂 |
 | `[barracks]` | `GAPILE` / `NAHAND` / `YABRCK` | exclusive | 同上 |
 | `[kirov]` | `NAWEAP` | exclusive | `ZEP` 的 `Prerequisite=NAWEAP,NATECH`；每档 `Max=2`（可同时 2 队） |
 | `[disk]` | `YAWEAP` | exclusive | `DISK` 的 `Prerequisite=YAWEAP,YATECH`；每档 `Max=2` |
@@ -49,7 +51,7 @@
 
 <!-- 由 tools/check_team_ladders.py --markdown 生成；改数据请改 tools/team_ladders.toml 后重跑，不要手改本表 -->
 
-### 空指部（exclusive·并集）· 4 停机位/座 · 0–12 座 · slot_cap=14
+### 空指部（exclusive·并集）· 4 停机位/座 · 0–12 座 · slot_cap=16
 
 | 座数 | 激活队伍 | 飞机/停机位 | 槽位 | 触发条件行 |
 | ---: | --- | ---: | ---: | --- |
@@ -67,7 +69,7 @@
 | 11 | 20, 8A, Korea | 28/44 | 3 | 20 >=7; 8A >=3; Korea >=1 |
 | 12 | 20, 8A, Korea | 28/48 | 3 | 20 >=7; 8A >=3; Korea >=1 |
 
-### 战车工厂（exclusive）· GAWEAP/NAWEAP/YAWEAP · 0–12 座 · slot_cap=14
+### 战车工厂（exclusive）· GAWEAP/NAWEAP/YAWEAP · 0–12 座 · slot_cap=16
 
 | 座数 | 激活队伍 | 单位数（盟/苏/尤） | Max（盟/苏/尤） | 单侧槽位 | 触发条件行 |
 | ---: | --- | ---: | ---: | ---: | --- |
@@ -85,7 +87,25 @@
 | 11 | ZAI-WF-A4(S1), ZAI-WF-S4(S2), ZAI-WF-Y4(S3) | 20/20/20 | 1/1/1 | 1 | ZAI-WF-A4 >3; ZAI-WF-S4 >3; ZAI-WF-Y4 >3 |
 | 12 | ZAI-WF-A4(S1), ZAI-WF-S4(S2), ZAI-WF-Y4(S3) | 20/20/20 | 1/1/1 | 1 | ZAI-WF-A4 >3; ZAI-WF-S4 >3; ZAI-WF-Y4 >3 |
 
-### 兵营（exclusive）· GAPILE/NAHAND/YABRCK · 0–12 座 · slot_cap=14
+### 武装直升机（exclusive）· NAWEAP · 0–12 座 · slot_cap=16
+
+| 座数 | 激活队伍 | 单位数（盟/苏/尤） | Max（盟/苏/尤） | 单侧槽位 | 触发条件行 |
+| ---: | --- | ---: | ---: | ---: | --- |
+| 0 | — | —/—/— | —/—/— | 0 | — |
+| 1 | ZAI-HELI-S1(S2) | —/6/— | —/1/— | 1 | ZAI-HELI-S1 ==1 |
+| 2 | ZAI-HELI-S2(S2) | —/12/— | —/1/— | 1 | ZAI-HELI-S2 ==2 |
+| 3 | ZAI-HELI-S3(S2) | —/20/— | —/1/— | 1 | ZAI-HELI-S3 >=3 |
+| 4 | ZAI-HELI-S3(S2) | —/20/— | —/1/— | 1 | ZAI-HELI-S3 >=3 |
+| 5 | ZAI-HELI-S3(S2) | —/20/— | —/1/— | 1 | ZAI-HELI-S3 >=3 |
+| 6 | ZAI-HELI-S3(S2) | —/20/— | —/1/— | 1 | ZAI-HELI-S3 >=3 |
+| 7 | ZAI-HELI-S3(S2) | —/20/— | —/1/— | 1 | ZAI-HELI-S3 >=3 |
+| 8 | ZAI-HELI-S3(S2) | —/20/— | —/1/— | 1 | ZAI-HELI-S3 >=3 |
+| 9 | ZAI-HELI-S3(S2) | —/20/— | —/1/— | 1 | ZAI-HELI-S3 >=3 |
+| 10 | ZAI-HELI-S3(S2) | —/20/— | —/1/— | 1 | ZAI-HELI-S3 >=3 |
+| 11 | ZAI-HELI-S3(S2) | —/20/— | —/1/— | 1 | ZAI-HELI-S3 >=3 |
+| 12 | ZAI-HELI-S3(S2) | —/20/— | —/1/— | 1 | ZAI-HELI-S3 >=3 |
+
+### 兵营（exclusive）· GAPILE/NAHAND/YABRCK · 0–12 座 · slot_cap=16
 
 | 座数 | 激活队伍 | 单位数（盟/苏/尤） | Max（盟/苏/尤） | 单侧槽位 | 触发条件行 |
 | ---: | --- | ---: | ---: | ---: | --- |
@@ -103,7 +123,25 @@
 | 11 | ZAI-BR-A3(S1), ZAI-BR-S3(S2), ZAI-BR-Y3(S3) | 30/30/30 | 1/1/1 | 1 | ZAI-BR-A3 >=3; ZAI-BR-S3 >=3; ZAI-BR-Y3 >=3 |
 | 12 | ZAI-BR-A3(S1), ZAI-BR-S3(S2), ZAI-BR-Y3(S3) | 30/30/30 | 1/1/1 | 1 | ZAI-BR-A3 >=3; ZAI-BR-S3 >=3; ZAI-BR-Y3 >=3 |
 
-### 基洛夫空艇（exclusive）· NAWEAP · 0–12 座 · slot_cap=14
+### 间谍（exclusive）· GATECH · 0–12 座 · slot_cap=16
+
+| 座数 | 激活队伍 | 单位数（盟/苏/尤） | Max（盟/苏/尤） | 单侧槽位 | 触发条件行 |
+| ---: | --- | ---: | ---: | ---: | --- |
+| 0 | — | —/—/— | —/—/— | 0 | — |
+| 1 | ZAI-SPY-KEY(S1) | 1/—/— | 1/—/— | 1 | ZAI-SPY-KEY >=1 |
+| 2 | ZAI-SPY-KEY(S1) | 1/—/— | 1/—/— | 1 | ZAI-SPY-KEY >=1 |
+| 3 | ZAI-SPY-KEY(S1) | 1/—/— | 1/—/— | 1 | ZAI-SPY-KEY >=1 |
+| 4 | ZAI-SPY-KEY(S1) | 1/—/— | 1/—/— | 1 | ZAI-SPY-KEY >=1 |
+| 5 | ZAI-SPY-KEY(S1) | 1/—/— | 1/—/— | 1 | ZAI-SPY-KEY >=1 |
+| 6 | ZAI-SPY-KEY(S1) | 1/—/— | 1/—/— | 1 | ZAI-SPY-KEY >=1 |
+| 7 | ZAI-SPY-KEY(S1) | 1/—/— | 1/—/— | 1 | ZAI-SPY-KEY >=1 |
+| 8 | ZAI-SPY-KEY(S1) | 1/—/— | 1/—/— | 1 | ZAI-SPY-KEY >=1 |
+| 9 | ZAI-SPY-KEY(S1) | 1/—/— | 1/—/— | 1 | ZAI-SPY-KEY >=1 |
+| 10 | ZAI-SPY-KEY(S1) | 1/—/— | 1/—/— | 1 | ZAI-SPY-KEY >=1 |
+| 11 | ZAI-SPY-KEY(S1) | 1/—/— | 1/—/— | 1 | ZAI-SPY-KEY >=1 |
+| 12 | ZAI-SPY-KEY(S1) | 1/—/— | 1/—/— | 1 | ZAI-SPY-KEY >=1 |
+
+### 基洛夫空艇（exclusive）· NAWEAP · 0–12 座 · slot_cap=16
 
 | 座数 | 激活队伍 | 单位数（盟/苏/尤） | Max（盟/苏/尤） | 单侧槽位 | 触发条件行 |
 | ---: | --- | ---: | ---: | ---: | --- |
@@ -121,7 +159,7 @@
 | 11 | Kirov-3(S2) | —/3/— | —/2/— | 1 | Kirov-3 >=3 |
 | 12 | Kirov-3(S2) | —/3/— | —/2/— | 1 | Kirov-3 >=3 |
 
-### 幽浮（exclusive）· YAWEAP · 0–12 座 · slot_cap=14
+### 幽浮（exclusive）· YAWEAP · 0–12 座 · slot_cap=16
 
 | 座数 | 激活队伍 | 单位数（盟/苏/尤） | Max（盟/苏/尤） | 单侧槽位 | 触发条件行 |
 | ---: | --- | ---: | ---: | ---: | --- |
@@ -139,7 +177,7 @@
 | 11 | Disk-4(S3) | —/—/8 | —/—/2 | 1 | Disk-4 >3 |
 | 12 | Disk-4(S3) | —/—/8 | —/—/2 | 1 | Disk-4 >3 |
 
-### 恐怖机器人（exclusive）· NAWEAP · 0–12 座 · slot_cap=14
+### 恐怖机器人（exclusive）· NAWEAP · 0–12 座 · slot_cap=16
 
 | 座数 | 激活队伍 | 单位数（盟/苏/尤） | Max（盟/苏/尤） | 单侧槽位 | 触发条件行 |
 | ---: | --- | ---: | ---: | ---: | --- |
@@ -157,7 +195,7 @@
 | 11 | Drone-4(S2) | —/10/— | —/1/— | 1 | Drone-4 >3 |
 | 12 | Drone-4(S2) | —/10/— | —/1/— | 1 | Drone-4 >3 |
 
-### 脑车（exclusive）· YAWEAP · 0–12 座 · slot_cap=14
+### 脑车（exclusive）· YAWEAP · 0–12 座 · slot_cap=16
 
 | 座数 | 激活队伍 | 单位数（盟/苏/尤） | Max（盟/苏/尤） | 单侧槽位 | 触发条件行 |
 | ---: | --- | ---: | ---: | ---: | --- |
@@ -186,9 +224,64 @@
 | 10 Mirage | 0ACCD81C-G | 10 | ZAI-FN-UNIT | 1 | 111 | 1 | 80 |
 | 10 Chrono | 0CE334AC-G | 10 | ZAI-SIEGE-D | 1 | 111 | 1 | 60 |
 | 30 Rocketeer | ZAI-AIR-0CA0486C-G | 30 | ZAIATK-CY | 1 | 111 | 1 | 100 |
+| 1 Flak Track + 5 Ivan | 0A42EBFC-G | 6 | ZAI-FN-UNLOAD | 2 | 111 | 1 | 1000 |
+| 1 Flak Track + 5 Terrorist | 06BC27CC-G | 6 | ZAI-FN-UNLOAD | 2 | 111 | 1 | 1000 |
 
-> 空指部是并集（4A + 8A 是设计内组合）；战车工厂 / 兵营 / 基洛夫 / 幽浮 / 恐怖机器人 / 脑车是 exclusive（同一座数只有一档命中）；职能队 condition=-1 常驻。Korea 只认 GAAIRC，pads=false 不计入停机位求和。
+### 战斗要塞（exclusive）· GATECH · 0–12 座 · slot_cap=16
 
+| 座数 | 激活队伍 | 单位数（盟/苏/尤） | Max（盟/苏/尤） | 单侧槽位 | 触发条件行 |
+| ---: | --- | ---: | ---: | ---: | --- |
+| 0 | — | —/—/— | —/—/— | 0 | — |
+| 1 | ZAI-BF-1(S1) | 6/—/— | 1/—/— | 1 | ZAI-BF-1 >=1 |
+| 2 | ZAI-BF-1(S1) | 6/—/— | 1/—/— | 1 | ZAI-BF-1 >=1 |
+| 3 | ZAI-BF-1(S1) | 6/—/— | 1/—/— | 1 | ZAI-BF-1 >=1 |
+| 4 | ZAI-BF-1(S1) | 6/—/— | 1/—/— | 1 | ZAI-BF-1 >=1 |
+| 5 | ZAI-BF-1(S1) | 6/—/— | 1/—/— | 1 | ZAI-BF-1 >=1 |
+| 6 | ZAI-BF-1(S1) | 6/—/— | 1/—/— | 1 | ZAI-BF-1 >=1 |
+| 7 | ZAI-BF-1(S1) | 6/—/— | 1/—/— | 1 | ZAI-BF-1 >=1 |
+| 8 | ZAI-BF-1(S1) | 6/—/— | 1/—/— | 1 | ZAI-BF-1 >=1 |
+| 9 | ZAI-BF-1(S1) | 6/—/— | 1/—/— | 1 | ZAI-BF-1 >=1 |
+| 10 | ZAI-BF-1(S1) | 6/—/— | 1/—/— | 1 | ZAI-BF-1 >=1 |
+| 11 | ZAI-BF-1(S1) | 6/—/— | 1/—/— | 1 | ZAI-BF-1 >=1 |
+| 12 | ZAI-BF-1(S1) | 6/—/— | 1/—/— | 1 | ZAI-BF-1 >=1 |
+
+### 战斗碉堡（exclusive）· NABNKR · 0–12 座 · slot_cap=16
+
+| 座数 | 激活队伍 | 单位数（盟/苏/尤） | Max（盟/苏/尤） | 单侧槽位 | 触发条件行 |
+| ---: | --- | ---: | ---: | ---: | --- |
+| 0 | — | —/—/— | —/—/— | 0 | — |
+| 1 | ZAI-BUNK-1(S2) | —/10/— | —/1/— | 1 | ZAI-BUNK-1 >=1 |
+| 2 | ZAI-BUNK-1(S2) | —/10/— | —/1/— | 1 | ZAI-BUNK-1 >=1 |
+| 3 | ZAI-BUNK-1(S2) | —/10/— | —/1/— | 1 | ZAI-BUNK-1 >=1 |
+| 4 | ZAI-BUNK-1(S2) | —/10/— | —/1/— | 1 | ZAI-BUNK-1 >=1 |
+| 5 | ZAI-BUNK-1(S2) | —/10/— | —/1/— | 1 | ZAI-BUNK-1 >=1 |
+| 6 | ZAI-BUNK-1(S2) | —/10/— | —/1/— | 1 | ZAI-BUNK-1 >=1 |
+| 7 | ZAI-BUNK-1(S2) | —/10/— | —/1/— | 1 | ZAI-BUNK-1 >=1 |
+| 8 | ZAI-BUNK-1(S2) | —/10/— | —/1/— | 1 | ZAI-BUNK-1 >=1 |
+| 9 | ZAI-BUNK-1(S2) | —/10/— | —/1/— | 1 | ZAI-BUNK-1 >=1 |
+| 10 | ZAI-BUNK-1(S2) | —/10/— | —/1/— | 1 | ZAI-BUNK-1 >=1 |
+| 11 | ZAI-BUNK-1(S2) | —/10/— | —/1/— | 1 | ZAI-BUNK-1 >=1 |
+| 12 | ZAI-BUNK-1(S2) | —/10/— | —/1/— | 1 | ZAI-BUNK-1 >=1 |
+
+### 坦克碉堡（exclusive）· NATBNK · 0–12 座 · slot_cap=16
+
+| 座数 | 激活队伍 | 单位数（盟/苏/尤） | Max（盟/苏/尤） | 单侧槽位 | 触发条件行 |
+| ---: | --- | ---: | ---: | ---: | --- |
+| 0 | — | —/—/— | —/—/— | 0 | — |
+| 1 | ZAI-TBNK-1(S3) | —/—/1 | —/—/10 | 1 | ZAI-TBNK-1 >=1 |
+| 2 | ZAI-TBNK-1(S3) | —/—/1 | —/—/10 | 1 | ZAI-TBNK-1 >=1 |
+| 3 | ZAI-TBNK-1(S3) | —/—/1 | —/—/10 | 1 | ZAI-TBNK-1 >=1 |
+| 4 | ZAI-TBNK-1(S3) | —/—/1 | —/—/10 | 1 | ZAI-TBNK-1 >=1 |
+| 5 | ZAI-TBNK-1(S3) | —/—/1 | —/—/10 | 1 | ZAI-TBNK-1 >=1 |
+| 6 | ZAI-TBNK-1(S3) | —/—/1 | —/—/10 | 1 | ZAI-TBNK-1 >=1 |
+| 7 | ZAI-TBNK-1(S3) | —/—/1 | —/—/10 | 1 | ZAI-TBNK-1 >=1 |
+| 8 | ZAI-TBNK-1(S3) | —/—/1 | —/—/10 | 1 | ZAI-TBNK-1 >=1 |
+| 9 | ZAI-TBNK-1(S3) | —/—/1 | —/—/10 | 1 | ZAI-TBNK-1 >=1 |
+| 10 | ZAI-TBNK-1(S3) | —/—/1 | —/—/10 | 1 | ZAI-TBNK-1 >=1 |
+| 11 | ZAI-TBNK-1(S3) | —/—/1 | —/—/10 | 1 | ZAI-TBNK-1 >=1 |
+| 12 | ZAI-TBNK-1(S3) | —/—/1 | —/—/10 | 1 | ZAI-TBNK-1 >=1 |
+
+> 空指部是并集（4A + 8A 是设计内组合）；战车工厂 / 兵营 / 基洛夫 / 幽浮 / 恐怖机器人 / 脑车 / 武装直升机 / 间谍是 exclusive（同一座数只有一档命中）；职能队 condition=-1 常驻。Korea 只认 GAAIRC，pads=false 不计入停机位求和。
 ## 3. 触发条件速查
 
 ### 3.1 condition（第 5 字段）
@@ -259,6 +352,8 @@
 - **地面与重空军（exclusive）**：`==1`/`==2`/`==3`/`>3`、`==1`/`==2`/`>=3`，同一座数只有一档命中，
   等于把「产能」直接映射成「一队多重的兵」。被打残到 1 座时自动降档，不会出现空档也不会重复出队。
 - **重空军（exclusive + `Max=2`）**：基洛夫/幽浮每档可同时 2 队（3 座时苏联最多 6 架基洛夫、尤里 12 架幽浮）。
+- **武直（exclusive）**：`NAWEAP` 1/2/>=3 座 → 6/12/20 架 `SCHP`；3 座以上固定 20 架，不再分 4+ 档；目标为战车工厂 → 建造厂。
+- **间谍（exclusive + `GATECH` 门控）**：自己拥有高科后才考虑；1 名 `SPY`，静态优先级 重工→兵营→电厂。`AITriggerTypes` 读不到“自己是否已升星”，所以不会跳过已升星的重工/兵营。
 - **反地面部队（exclusive + `Max=1`）**：恐怖机器人 4/6/8/10、脑车 4/6/8/10，只咬地面部队。
 - **职能队（常驻）**：`condition=-1`，门槛交给 TaskForce 成员的 `TechLevel`（光棱 8、幻影 9、超时空 10、
   火箭兵 3），所以造不出来就不会组队。
@@ -322,7 +417,7 @@ python tools/check_team_ladders.py --json
 - 地面：战车工厂 1/2/3/>3 座 → 8/12/16/20 单位；兵营 1/2/>=3 座 → 10/20/30 单位。
 - 重空军：基洛夫 1/2/>=3 座 → 1/2/3 架、`Max=2`；幽浮 1/2/3/>3 座 → 2/4/6/8 架、`Max=2`。
 - 反地面：恐怖机器人 / 脑车 1/2/3/>3 座 → 4/6/8/10 单位、`Max=1`。
-- `mod/MassSkirmish/build-report.txt` 必须含 `total_ai_team_cap='14,14,14'` 与
+- `mod/MassSkirmish/build-report.txt` 必须含 `total_ai_team_cap='16,16,16'` 与
   `aibuildcount_triples={'GAAIRC': (3, 2, 2), 'AMRADR': (3, 2, 2)}`。
 
 ## 7. P0 记录（已修复）
@@ -336,8 +431,8 @@ python tools/check_team_ladders.py --json
 **修复（2026-11-28）**：
 
 - `BUILD_COUNT_TRIPLES = {"GAAIRC": (3, 2, 2), "AMRADR": (3, 2, 2)}`，并新增两条构建断言
-  （`AIBuildCounts == "3,2,2"`、`TotalAITeamCap == "14,14,14"`）。
-- `TotalAITeamCap` 12 → **14**（槽位目标，每户、静态；加的是并发，不是并发单位数）。
+  （`AIBuildCounts == "3,2,2"`、`TotalAITeamCap == "16,16,16"`）。
+- `TotalAITeamCap` 12 → **14**（2026-11-28）→ **16**（2026-11-29；武直三档与间谍队各占 1 个并发槽）。
 - 阶梯按真实座数分档，因此座数错一档就会整条错位 —— 这也是 `--aimd` 门禁存在的理由。
 
 ## 8. 可达性与风险

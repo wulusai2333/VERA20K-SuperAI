@@ -64,7 +64,7 @@ SECTION_ALWAYS_KEYS = {"label", "gate", "note"}
 TEAM_KEYS = {
     "id", "team_id", "label", "side", "size", "units", "slots", "script",
     "max", "difficulty", "weight", "intervals", "condition_rows", "pads",
-    "building_types", "note",
+    "building_types", "note", "owner",
 }
 _MISSING = object()
 
@@ -110,6 +110,7 @@ class Team:
     pads: bool = True
     building_types: list[str] = field(default_factory=list)
     note: str = ""
+    owner: str = "<all>"            # 触发器 owner 门控（默认 <all>）
 
 
 @dataclass
@@ -403,6 +404,7 @@ def parse_team(raw: dict, index: int, building: Building,
         ))
         difficulty = None
     weight = _get_weight(raw, where, problems)
+    owner = _get_str(raw, "owner", where, problems, required=False) or "<all>"
 
     side: int | None = None
     if "side" in raw or building.key != AIRFIELD_KEY:
@@ -473,6 +475,7 @@ def parse_team(raw: dict, index: int, building: Building,
         pads=pads,
         building_types=team_types,
         note=str(raw.get("note", "")),
+        owner=owner,
     )
 
 
@@ -1120,6 +1123,10 @@ def _validate_count_triggers(building: Building, team: Team,
 
 def _validate_always_triggers(team: Team, triggers: list[tuple[str, list[str]]],
                               where: str, problems: list[Problem]) -> None:
+    # 只校验 condition=-1 的常驻行。同一个 TeamType 仍可能挂着零售国家触发器
+    # （如古巴队的 0C96F45C-G），那些行由生成器的民族触发器钉权重逻辑负责。
+    triggers = [row for row in triggers
+                if len(row[1]) > 4 and row[1][4].strip() == "-1"]
     if not triggers:
         problems.append(Problem(
             "error",
@@ -1143,6 +1150,13 @@ def _validate_always_triggers(team: Team, triggers: list[tuple[str, list[str]]],
             problems.append(Problem(
                 "error",
                 f"{where}: 触发器 {key} side={trigger.side} != 设计 {team.side}",
+            ))
+        # owner 门控：非 <all> 的队只允许对一个国家触发（如恐怖分子仅古巴），
+        # 否则非目标国家会占着队伍槽却永远凑不满。
+        if tokens[2].strip() != team.owner:
+            problems.append(Problem(
+                "error",
+                f"{where}: 触发器 {key} owner={tokens[2].strip()!r} != 设计 {team.owner!r}",
             ))
         actual_diff = [trigger.easy, trigger.normal, trigger.hard]
         if actual_diff != expected_diff:
@@ -1333,7 +1347,8 @@ def render_markdown(sections: list[Building]) -> str:
         lines.append("")
     lines.append(
         "> 空指部是并集（4A + 8A 是设计内组合）；战车工厂 / 兵营 / 基洛夫 / 幽浮 / "
-        "恐怖机器人 / 脑车是 exclusive（同一座数只有一档命中）；职能队 condition=-1 常驻。"
+        "恐怖机器人 / 脑车 / 武装直升机 / 间谍是 exclusive（同一座数只有一档命中）；"
+        "职能队 condition=-1 常驻。"
         "Korea 只认 GAAIRC，pads=false 不计入停机位求和。"
     )
     return "\n".join(lines)

@@ -196,6 +196,36 @@ FN_ACTIONS = (("0", "5"), ("0", "4"), ("0", "2"), ("49", "0"))
 FN_GROUND_SCRIPT = "ZAI-FN-GROUND"
 FN_GROUND_ACTIONS = (("0", "5"), ("0", "4"), ("49", "0"))
 
+#: Vehicle-assault scripts.  The engine starts a team script only once the
+#: TaskForce is full.  54 (gather at the friendly rally) is deliberately absent:
+#: it only completes when every live member reaches the 3x3 rally point 8 cells
+#: from our base toward the enemy with no navigation target left; in a crowded
+#: 120-AI base (or beside water) that spot can be unreachable, so 54 never
+#: finishes and the load/move steps never run.  14 (Load) instead orders one
+#: member per update and waits only until every *live* member has boarded (or
+#: died), so it never stalls on a transport seat that stayed empty.  43 (wait
+#: until fully loaded) is also absent -- it waits while any transport still has
+#: a free seat, so one infantry death locks the team forever.  53 drives to the
+#: enemy base; the Battle Fort keeps its passengers (OpenTopped fire) and skips
+#: 8, while Ivan/Terrorist bombs are FireInTransport=no, so those unload.
+BF_LOAD_SCRIPT = "ZAI-FN-BF-LOAD"
+BF_LOAD_ACTIONS = (
+    ("14", "0"), ("53", "0"),
+    ("0", "5"), ("0", "4"), ("0", "1"), ("49", "0"),
+)
+UNLOAD_SCRIPT = "ZAI-FN-UNLOAD"
+UNLOAD_ACTIONS = (
+    ("14", "0"), ("53", "0"), ("8", "0"),
+    ("0", "6"), ("0", "1"), ("49", "0"),
+)
+
+#: Retail Battle Fort TeamType.  It used to be a condition=-1 function team, but
+#: the trigger threshold is the TaskForce's highest TechLevel (the player's game
+#: setting), not the squad's own prerequisites: a `<all>` row can draw the team
+#: before GATECH exists, so the AI builds the infantry and waits forever for a
+#: Battle Fort it cannot build yet.  It is now a count-gated ladder team.
+BF_TEAM = "07C257EC-G"
+
 #: Airfield ladder: (team, planes, Easy/Normal/Hard bits, condition rows).
 #: ``object`` is the airfield a house actually owns (``GAAIRC``, or ``AMRADR``
 #: for the Americans), so every ORCA row exists twice.  Conditions are own
@@ -292,7 +322,36 @@ MIND_OBJECT = "YAWEAP"
 MIND_SIDE = "3"
 MIND_TEAM_BASE = "ZAI-WF-Y1"
 
+#: Soviet Siege Chopper ladder: (team, bracket, operator, units, weight).
+#: SCHP is a JumpJet vehicle built by the war factory, so the bracket counts
+#: NAWEAP and the 3+ tier is the requested 20-aircraft team.  1 and 2 factories
+#: stay at six aircraft each; three factories field the full twenty.  All three
+#: rows are pinned to the same weight in the generated trigger, so a lost fight
+#: cannot decay the team out of the rotation.
+HELI_SCRIPT = "ZAI-HELI-WF"
+HELI_BASE_TEAM = "07C3092C-G"   # retail "Soviet vs All SChop", clone source
+HELI_OBJECT = "NAWEAP"
+HELI_SIDE = "2"
+HELI_TIERS = (
+    ("ZAI-HELI-S1", 1, "==", 6, 60.0),
+    ("ZAI-HELI-S2", 2, "==", 12, 90.0),
+    ("ZAI-HELI-S3", 3, ">=", 20, 120.0),
+)
+
+#: Allied spy team.  SPY is Alliance-only and needs GATECH, so the trigger
+#: counts the house's own battle labs; one spy walks the target list in the
+#: requested order (war factory -> barracks -> power plant).  Pinned weight.
+SPY_TEAM = "ZAI-SPY-KEY"
+SPY_SCRIPT = "ZAI-SPY-CY"
+SPY_BASE_TEAM = "09B517BC-G"    # retail 1-SPY team, clone source
+SPY_OBJECT = "GATECH"
+SPY_SIDE = "1"
+SPY_WEIGHT = 50.0
+
 #: Pure-function teams: (team, script, side, weight, TaskForce units).
+#: The assault / bunker teams use 1000 so they win the weighted draw more
+#: often.  ``_weights()`` writes Starting=Min=Max, and the engine's failure
+#: delta (-50) is clamped to Min, so a failed attempt never decays them.
 FN_TEAMS = (
     ("0A6E452C-G", "ZAI-SIEGE-D", "1", 60.0, ((12, "SREF"),)),
     ("05CAB5CC-G", FN_SCRIPT, "1", 100.0, ((10, "FV"),)),
@@ -301,9 +360,51 @@ FN_TEAMS = (
     ("0ACCD81C-G", FN_SCRIPT, "1", 80.0, ((10, "MGTK"),)),
     ("0CE334AC-G", "ZAI-SIEGE-D", "1", 60.0, ((10, "CLEG"),)),
     ("ZAI-AIR-0CA0486C-G", DECAP_SCRIPT, "1", 100.0, ((30, "JUMPJET"),)),
+    ("0A42EBFC-G", UNLOAD_SCRIPT, "2", 1000.0, ((1, "HTK"), (5, "IVAN"))),
+    ("06BC27CC-G", UNLOAD_SCRIPT, "2", 1000.0, ((1, "HTK"), (5, "TERROR"))),
 )
 FN_TECH_LEVEL = "1"
 FN_DIFFICULTY = (1, 1, 1)
+
+#: Trigger owner overrides.  TERROR carries RequiredHouses=Confederation, so
+#: only a Cuban house can fill this squad; a <all> trigger would let other
+#: houses reserve the slot forever without ever launching the team.
+FN_OWNERS = {"06BC27CC-G": "Confederation"}
+
+#: TeamType flags shared by the three assault squads.  Loadable/Aggressive let
+#: the scripted load-and-attack mission start; TransportsReturnOnUnload=no
+#: keeps the transport beside the dropped infantry instead of driving it home.
+#: Suicide matches the retail bomb teams and is inert for the Battle Fort,
+#: which never unloads.
+VEHICLE_ASSAULT_FLAGS = (
+    ("Loadable", "yes"),
+    ("Aggressive", "yes"),
+    ("Suicide", "yes"),
+    ("TransportsReturnOnUnload", "no"),
+)
+FN_TEAM_FLAGS = {
+    team: VEHICLE_ASSAULT_FLAGS
+    for team in ("07C257EC-G", "0A42EBFC-G", "06BC27CC-G")
+}
+
+#: Soviet bunker garrison.  Action 63 is the building-entry order
+#: (``sim/team_script_vm/actions/building_entry.rs``): the squad walks into the
+#: bunker and fires from inside, so 49 (attack) follows once they are seated.
+BUNKER_TEAM = "0610813C-G"
+BUNKER_SCRIPT = "06109AFC-G"
+BUNKER_ACTIONS = (("63", "0"), ("49", "0"))
+
+#: Yuri tank bunker.  Action 61 is EnterTankBunker (actions.rs 60..=63): a
+#: member leaves the team and climbs into the single tank the bunker holds, so
+#: the team must be one YTNK.  Retail's 060F6DBC-G starts with 54 (rally) and can
+#: stall in a crowded base, so the team gets its own 61 -> 49 script; the retail
+#: section stays registered but no team references it any more.  The script id
+#: must differ from the TeamType id: both registries point at INI sections and a
+#: duplicate [ZAI-FN-TANKBUNKER] header would merge the two bodies.
+TANKBUNKER_TEAM = "ZAI-FN-TANKBUNKER"
+TANKBUNKER_TF = "ZAI-FN-TF-TANKBUNKER"
+TANKBUNKER_SCRIPT = "ZAI-FN-TB-ENTER"
+TANKBUNKER_ACTIONS = (("61", "0"), ("49", "0"))
 
 #: TaskForces whose unit list changed width; their retail name no longer fits.
 TF_RENAMES = {"ZAI-AIR-0CE4DA9C-G": "30 Rocketeers (Air)"}
@@ -436,6 +537,15 @@ class Aimd:
             if m:
                 actions.append(int(m.group(1)))
         return actions
+
+    def script_steps(self, script: str) -> list[tuple[int, int]]:
+        """``[(action, argument)]`` for every numbered row of ``script``."""
+        steps = []
+        for line in self.section(script):
+            m = re.match(r"^\d+\s*=\s*(\d+)\s*,\s*(-?\d+)", line)
+            if m:
+                steps.append((int(m.group(1)), int(m.group(2))))
+        return steps
 
     def triggers(self) -> list[dict]:
         out = []
@@ -695,10 +805,56 @@ def set_building_positions(pos: dict[str, int]) -> None:
     _BUILDING_POS = dict(pos)
 
 
-def _act46(building: str) -> str:
+def _building_arg(building: str) -> str:
     if building not in _BUILDING_POS:
         raise SystemExit("building position not initialised: %s" % building)
     return str(_BUILDING_POS[building] + (2 << 16))
+
+
+def _act46(building: str) -> str:
+    return _building_arg(building)
+
+
+def _act47(building: str) -> str:
+    # 47 (move to enemy building) takes the same dense-type + nearest-mode
+    # argument as 46; the engine's Find_Best_Target_Building decodes both.
+    return _building_arg(building)
+
+
+def _heli_actions() -> tuple[tuple[str, str], ...]:
+    """Regroup, gather outside the base, then factories and yards in order.
+
+    Each building class gets 47 (walk to the structure) then 9 (deploy) then
+    46 (attack).  VERA's 46 queues Attack over the Unload that 9 started, so
+    the chopper fights undeployed and can move on to the next class; retail's
+    own SChop scripts use the same 54/53/47/9/46 shape.
+    """
+    order = (
+        "GAWEAP", "NAWEAP", "YAWEAP",
+        "GACNST", "NACNST", "YACNST",
+    )
+    steps: list[tuple[str, str]] = [("54", "0"), ("53", "0")]
+    for name in order:
+        steps += [("47", _act47(name)), ("9", "0"), ("46", _act46(name))]
+    steps.append(("49", "0"))
+    return tuple(steps)
+
+
+def _spy_actions() -> tuple[tuple[str, str], ...]:
+    """Retail spy opener, then war factory -> barracks -> power plant.
+
+    No 49: retail spy scripts run to EOF after the last infiltration attempt,
+    so the team dissolves once its target list is exhausted.
+    """
+    order = (
+        "GAWEAP", "NAWEAP", "YAWEAP",
+        "GAPILE", "NAHAND", "YABRCK",
+        "GAPOWR", "NAPOWR", "YAPOWR",
+    )
+    steps: list[tuple[str, str]] = [("0", "4")]
+    for name in order:
+        steps += [("47", _act47(name)), ("46", _act46(name))]
+    return tuple(steps)
 
 
 def _air_script_actions() -> dict[str, tuple[tuple[str, str], ...]]:
@@ -782,20 +938,33 @@ def _add_count_trigger(doc: Aimd, key: str, name: str, team: str, building: str,
 
 def _add_plain_trigger(doc: Aimd, key: str, name: str, team: str, weight: float,
                        side: str, tech_level: str = "1",
-                       difficulty: tuple[int, int, int] = (1, 1, 1)) -> None:
-    """An always-eligible row (condition -1) used by the function teams."""
-    line = "%s=%s,%s,<all>,%s,-1,<none>,%s,%s,1,0,%s,0,<none>,%d,%d,%d" % (
-        key, name, team, tech_level, ALWAYS_MASK, _weights(weight), side,
-        *difficulty,
+                       difficulty: tuple[int, int, int] = (1, 1, 1),
+                       owner: str = "<all>") -> None:
+    """An always-eligible row (condition -1) used by the function teams.
+
+    ``owner`` narrows the row to one house (the Terrorist squad needs
+    ``Confederation`` because only Cuba can build TERROR); every other team
+    stays ``<all>``.
+    """
+    line = "%s=%s,%s,%s,%s,-1,<none>,%s,%s,1,0,%s,0,<none>,%d,%d,%d" % (
+        key, name, team, owner, tech_level, ALWAYS_MASK, _weights(weight),
+        side, *difficulty,
     )
     doc.add_trigger_line(line)
 
 
-def _drop_team_triggers(doc: Aimd, teams) -> int:
-    """Delete every AITrigger whose Team1 is in ``teams`` (collect first)."""
+def _drop_team_triggers(doc: Aimd, teams,
+                        keep: frozenset[str] = frozenset()) -> int:
+    """Delete every AITrigger whose Team1 is in ``teams`` (collect first).
+
+    ``keep`` protects the retail national-signature rows: those are pinned by
+    ``pin_nation_triggers`` and must survive a TeamType being repurposed, or a
+    Cuban house loses its 500-weight terror alert.
+    """
     wanted = set(teams)
     keys = [trig["key"] for trig in doc.triggers()
-            if len(trig["tokens"]) >= 18 and trig["tokens"][1].strip() in wanted]
+            if len(trig["tokens"]) >= 18 and trig["tokens"][1].strip() in wanted
+            and trig["key"] not in keep]
     for key in keys:
         if not doc.remove_trigger(key):
             raise SystemExit("trigger %s vanished while pruning a team row" % key)
@@ -1299,9 +1468,16 @@ def add_decap_script(doc: Aimd) -> None:
     doc.add_section(DECAP_SCRIPT, body)
 
 
-def add_mcv_expand_triggers(doc: Aimd, base_target: int) -> int:
-    """Three `< base_target` MCV triggers, mirroring the retail rescue rows."""
-    mask = "%02x00000000000000" % base_target + "0" * 48
+def add_mcv_expand_triggers(doc: Aimd, max_bases: int) -> int:
+    """Three `< max_bases` MCV triggers, mirroring the retail rescue rows.
+
+    The mask IS the whole expansion cap.  `condition=1` counts the house's own
+    construction-yard type, so once a house owns max_bases yards the condition
+    cannot hold and no expansion team is ever drawn again.  Nothing else caps
+    the trigger side, and the factory side is deliberately out of scope (a
+    destroyed yard's plan node is rebuilt by the base plan, not by this chain).
+    """
+    mask = "%02x00000000000000" % max_bases + "0" * 48
     wanted = (
         ("ZAIEXP01-G", "Allied MCV - Expand", "043F29AC-G", "GACNST", "1"),
         ("ZAIEXP02-G", "Soviet MCV - Expand", "043F83EC-G", "NACNST", "2"),
@@ -1586,14 +1762,99 @@ def add_ground_unit_ladders(doc: Aimd) -> int:
     return added
 
 
+def add_siege_chopper_ladder(doc: Aimd, log: list[str]) -> int:
+    """Soviet SCHP tiers: 1/2/3+ war factories -> 6/12/20 aircraft.
+
+    The bracket (1/2/3) is the condition amount, never the aircraft count.
+    The 3+ row uses ``>=3`` because the section's max_count is 12, so the
+    single comparator cannot spill into the 1- and 2-factory tiers.
+    """
+    _add_script(doc, HELI_SCRIPT, _heli_actions())
+    added = 0
+    for index, (team, bracket, op, units, weight) in enumerate(HELI_TIERS, 1):
+        name = "ZAI Soviet Siege Chopper T%d" % index
+        _add_ground_team(doc, team, name, [(units, "SCHP")],
+                         base=HELI_BASE_TEAM, script=HELI_SCRIPT)
+        _add_count_trigger(doc, "ZAIHELI%02d-G" % index, name, team,
+                           HELI_OBJECT, bracket, op, weight, HELI_SIDE,
+                           GROUND_LADDER_DIFFICULTY)
+        added += 1
+    log.append("siege chopper ladder: %d tiers (6/12/20 SCHP)" % added)
+    return added
+
+
+def add_spy_team(doc: Aimd, log: list[str]) -> int:
+    """One Alliance spy, gated on the house owning at least one battle lab.
+
+    GATECH is also SPY's own prerequisite, so the team cannot reserve a slot
+    before the tech building exists.  The TaskForce is a dedicated 1-SPY copy:
+    every retail spy team shares the same TaskForce, and reusing it would make
+    the ladder contract ambiguous.
+    """
+    if SPY_BASE_TEAM not in doc.list_ids("TeamTypes"):
+        raise SystemExit("spy clone base %s missing" % SPY_BASE_TEAM)
+    _add_script(doc, SPY_SCRIPT, _spy_actions())
+    if SPY_TEAM not in doc.list_ids("TeamTypes"):
+        doc.clone_section(SPY_BASE_TEAM, SPY_TEAM)
+        doc.add_list_id("TeamTypes", SPY_TEAM)
+    tf = _dedicated_tf(doc, SPY_TEAM, "ZAI-SPY-TF", "ZAI Spy Team")
+    doc.set_taskforce_units(tf, [(1, "SPY")])
+    doc.set_value(SPY_TEAM, "Name", "ZAI Spy - Factory Barracks Power")
+    doc.set_value(SPY_TEAM, "TaskForce", tf)
+    doc.set_value(SPY_TEAM, "Script", SPY_SCRIPT)
+    doc.set_value(SPY_TEAM, "Max", "1")
+    doc.set_value(SPY_TEAM, "Aggressive", "no")
+    doc.set_value(SPY_TEAM, "Suicide", "no")
+    doc.set_value(SPY_TEAM, "AvoidThreats", "yes")
+    doc.set_value(SPY_TEAM, "IsBaseDefense", "no")
+    doc.set_value(SPY_TEAM, "Group", "-1")
+    _drop_team_triggers(doc, [SPY_TEAM])
+    _add_count_trigger(doc, "ZAISPY01-G", "ZAI Spy - Factory Barracks Power",
+                       SPY_TEAM, SPY_OBJECT, 1, ">=", SPY_WEIGHT, SPY_SIDE,
+                       GROUND_LADDER_DIFFICULTY)
+    log.append("spy team: 1 SPY, GATECH >=1, script %s" % SPY_SCRIPT)
+    return 1
+
+
+def add_battle_fort_team(doc: Aimd, log: list[str]) -> int:
+    """GATECH-gated Battle Fort squad (1 BFRT + 5 GGI).
+
+    The GATECH row is what stops the draw before the Battle Fort is buildable;
+    the TeamType flags stay here because the squad left FN_TEAMS and would
+    otherwise lose Loadable/Aggressive on the next rebuild.
+    """
+    if BF_TEAM not in doc.list_ids("TeamTypes"):
+        raise SystemExit("battle fort team %s missing" % BF_TEAM)
+    tf = _dedicated_tf(doc, BF_TEAM, "ZAI-FN-TF-" + BF_TEAM)
+    doc.set_taskforce_units(
+        tf, [(1, "BFRT"), (5, "GGI")])
+    doc.set_value(BF_TEAM, "Script", BF_LOAD_SCRIPT)
+    doc.set_value(BF_TEAM, "Max", "1")
+    doc.set_value(BF_TEAM, "IsBaseDefense", "no")
+    for flag, value in FN_TEAM_FLAGS.get(BF_TEAM, ()):
+        doc.set_value(BF_TEAM, flag, value)
+    _drop_team_triggers(doc, [BF_TEAM])
+    _add_count_trigger(doc, "ZAIBF01-G", "ZAI Battle Fort", BF_TEAM,
+                       "GATECH", 1, ">=", 1000.0, "1", (1, 1, 1))
+    log.append("battle fort team: BFRT x1, GATECH >=1, script %s"
+               % BF_LOAD_SCRIPT)
+    return 1
+
+
 def add_function_teams(doc: Aimd, log: list[str]) -> int:
-    """Seven single-purpose teams, rebuilt with their own count and script."""
+    """Ten single-purpose teams: target-priority squads + vehicle assault."""
     _add_script(doc, FN_SCRIPT, FN_ACTIONS)
+    for sid, actions in ((BF_LOAD_SCRIPT, BF_LOAD_ACTIONS),
+                         (UNLOAD_SCRIPT, UNLOAD_ACTIONS)):
+        _add_script(doc, sid, actions)
     teams = [row[0] for row in FN_TEAMS]
     missing = [team for team in teams if team not in doc.list_ids("TeamTypes")]
     if missing:
         raise SystemExit("function teams missing: %r" % missing)
-    dropped = _drop_team_triggers(doc, teams)
+    # 06BC27CC-G also carries the retail "Nation Cuban vs Soviet" row; it stays
+    # so Cuba keeps the 500-weight alert the nationality pinning expects.
+    nation = frozenset(row[0] for row in NATION_TRIGGERS)
+    dropped = _drop_team_triggers(doc, teams, keep=nation)
     added = 0
     for index, (team, script, side, weight, units) in enumerate(FN_TEAMS, 1):
         tf = _dedicated_tf(doc, team, "ZAI-FN-TF-" + team,
@@ -1602,15 +1863,85 @@ def add_function_teams(doc: Aimd, log: list[str]) -> int:
         doc.set_value(team, "TaskForce", tf)
         doc.set_value(team, "Script", script)
         doc.set_value(team, "Max", "1")
+        for flag, value in FN_TEAM_FLAGS.get(team, ()):
+            doc.set_value(team, flag, value)
         if tf in TF_RENAMES:
             doc.set_value(tf, "Name", TF_RENAMES[tf])
         _add_plain_trigger(doc, "ZAIFN%02d-G" % index, "ZAI Function %d" % index,
                            team, weight, side, tech_level=FN_TECH_LEVEL,
-                           difficulty=FN_DIFFICULTY)
+                           difficulty=FN_DIFFICULTY,
+                           owner=FN_OWNERS.get(team, "<all>"))
         added += 1
     log.append("function teams: %d rebuilt, %d old triggers dropped"
                % (added, dropped))
     return added
+
+
+def add_bunker_team(doc: Aimd, log: list[str]) -> int:
+    """Rebuild the retail Soviet Siege Bunker squad as a 10-conscript garrison.
+
+    The TeamType, TaskForce and Script are retail assets: only the trigger is
+    replaced.  Action 63 sends a full squad into the bunker; the engine starts
+    scripts only once the TaskForce is full, so all 10 E2 must exist first.
+    One ``>=1`` row covers 1-12 bunkers -- retail's ``==1``/``==2`` left every
+    house with 3+ bunkers without a trigger.
+    """
+    if BUNKER_TEAM not in doc.list_ids("TeamTypes"):
+        raise SystemExit("bunker team %s missing" % BUNKER_TEAM)
+    _drop_team_triggers(doc, [BUNKER_TEAM])
+    tf = _dedicated_tf(doc, BUNKER_TEAM, "ZAI-FN-TF-" + BUNKER_TEAM)
+    doc.set_taskforce_units(tf, [(10, "E2")])
+    doc.set_value(BUNKER_TEAM, "Script", BUNKER_SCRIPT)
+    doc.set_value(BUNKER_TEAM, "Max", "1")
+    doc.set_value(BUNKER_TEAM, "IsBaseDefense", "no")
+    _add_count_trigger(doc, "ZAIBUNK01-G", "ZAI Bunker Garrison", BUNKER_TEAM,
+                       "NABNKR", 1, ">=", 1000.0, "2", (1, 1, 1))
+    log.append("bunker team rebuilt: 10 E2, script %s, trigger ZAIBUNK01-G"
+               % BUNKER_SCRIPT)
+    return 1
+
+
+def add_tank_bunker_team(doc: Aimd, log: list[str]) -> int:
+    """One Yuri Gattling Tank that drives into a tank bunker (action 61).
+
+    No retail team exists, so the TeamType is cloned from the Soviet bunker
+    squad (same TeamType shape) and a dedicated one-unit TaskForce is written.
+    ``clone_section`` only copies the section body -- both registries must be
+    updated by hand.
+    """
+    if TANKBUNKER_TEAM not in doc.list_ids("TeamTypes"):
+        doc.clone_section("0610813C-G", TANKBUNKER_TEAM)
+        doc.add_list_id("TeamTypes", TANKBUNKER_TEAM)
+    _add_script(doc, TANKBUNKER_SCRIPT, TANKBUNKER_ACTIONS)
+    doc.set_value(TANKBUNKER_TEAM, "Name", "Yuri Gattling Tank Bunker")
+    doc.set_value(TANKBUNKER_TEAM, "Script", TANKBUNKER_SCRIPT)
+    # Up to ten one-tank squads: a blocked/holding tank reserves its nearest
+    # bunker (HELLO), so the next squad skips it and picks another empty one.
+    # With Max=1 the third squad used to hold the type's only slot forever, and
+    # every later empty bunker stayed empty.
+    doc.set_value(TANKBUNKER_TEAM, "Max", "10")
+    doc.set_value(TANKBUNKER_TEAM, "IsBaseDefense", "no")
+    # Keep the one tank: the cloned retail team carries
+    # AreTeamMembersRecruitable=yes, so another Yuri team could recruit the
+    # YTNK the moment it joins; this squad would then stay at 0/1 and never
+    # run its enter-bunker script.
+    doc.set_value(TANKBUNKER_TEAM, "AreTeamMembersRecruitable", "no")
+    if TANKBUNKER_TF not in doc.list_ids("TaskForces"):
+        doc.add_section(TANKBUNKER_TF, [
+            "[%s]\r\n" % TANKBUNKER_TF,
+            "Name=1 Yuri Gattling Tank\r\n",
+            "0=1,YTNK\r\n",
+            "Group=-1\r\n",
+        ])
+        doc.add_list_id("TaskForces", TANKBUNKER_TF)
+    doc.set_value(TANKBUNKER_TEAM, "TaskForce", TANKBUNKER_TF)
+    _drop_team_triggers(doc, [TANKBUNKER_TEAM])
+    _add_count_trigger(doc, "ZAITBNK01-G", "ZAI Yuri Tank Bunker",
+                       TANKBUNKER_TEAM, "NATBNK", 1, ">=", 1000.0, "3",
+                       (1, 1, 1))
+    log.append("tank bunker team added: 1 YTNK, script %s, trigger ZAITBNK01-G"
+               % TANKBUNKER_SCRIPT)
+    return 1
 
 
 def _air_ladder(doc: Aimd) -> dict[str, dict]:
@@ -1636,6 +1967,13 @@ def _check_units(problems: list[str], doc: Aimd, team: str, want) -> None:
     if got != expected:
         problems.append("%s TaskForce units %r (want %r)"
                         % (team, got, expected))
+
+
+def _check_script_steps(problems: list[str], doc: Aimd, sid: str, want) -> None:
+    got = doc.script_steps(sid)
+    expected = [(int(action), int(argument)) for action, argument in want]
+    if got != expected:
+        problems.append("%s steps %r (want %r)" % (sid, got, expected))
 
 
 def _check_trigger(problems: list[str], key: str, tokens, team: str, side: str,
@@ -1671,7 +2009,7 @@ def _check_trigger(problems: list[str], key: str, tokens, team: str, side: str,
         problems.append("%s weights are not numeric: %r" % (key, tokens[7:10]))
 
 
-def assert_aimd(doc: Aimd, air: dict[str, bool], base_target: int) -> dict:
+def assert_aimd(doc: Aimd, air: dict[str, bool], max_bases: int) -> dict:
     problems = []
     tf_ids = set(doc.list_ids("TaskForces"))
     team_ids = set(doc.list_ids("TeamTypes"))
@@ -1763,6 +2101,24 @@ def assert_aimd(doc: Aimd, air: dict[str, bool], base_target: int) -> dict:
     for team in mcv:
         if doc.get(team, "Max") != "1":
             problems.append("%s MCV Max != 1" % team)
+    # The expansion cap lives in these three rows and nowhere else: the mask's
+    # low word is the amount and the next word is the operator (`0` = `<`).
+    # A regression to a wider mask silently raises the cap, and a wrong length
+    # makes the whole trigger vanish at load (parse_ai_trigger_comparison
+    # returns None), which reads in game as "the AI simply stops expanding".
+    expected_expand_mask = "%02x00000000000000" % max_bases + "0" * 48
+    for trigger in doc.triggers():
+        if not trigger["key"].upper().startswith("ZAIEXP"):
+            continue
+        tokens = trigger["tokens"]
+        if len(tokens) < 7 or tokens[6].strip().lower() != expected_expand_mask:
+            problems.append(
+                "%s mask %r, expected %s (base count < %d)"
+                % (trigger["key"], tokens[6] if len(tokens) > 6 else None,
+                   expected_expand_mask, max_bases))
+    expansions = [t for t in doc.triggers() if t["key"].upper().startswith("ZAIEXP")]
+    if len(expansions) != 3:
+        problems.append("expected 3 ZAIEXP expansion triggers, found %d" % len(expansions))
 
     sw = [t for t in team_ids if any(a in (55, 56, 57) for a in doc.script_actions(doc.get(t, "Script", "")))]
     if len(sw) < 9:
@@ -2111,11 +2467,48 @@ def assert_aimd(doc: Aimd, air: dict[str, bool], base_target: int) -> dict:
             _check_trigger(problems, key, triggers_by_key.get(key), team, side,
                            "1", obj, _bitmask(bracket, op), weight, "111")
 
+    # --- Siege Chopper ladder (1/2/3+ war factories) ----------------------
+    _check_script_steps(problems, doc, HELI_SCRIPT, _heli_actions())
+    for index, (team, bracket, op, units, weight) in enumerate(HELI_TIERS, 1):
+        if team not in team_ids:
+            problems.append("Siege Chopper team %s missing" % team)
+            continue
+        if doc.get(team, "Max") != "1":
+            problems.append("%s Max %r (want 1)" % (team, doc.get(team, "Max")))
+        if doc.get(team, "Script") != HELI_SCRIPT:
+            problems.append("%s script %r (want %s)"
+                            % (team, doc.get(team, "Script"), HELI_SCRIPT))
+        _check_units(problems, doc, team, [(units, "SCHP")])
+        key = "ZAIHELI%02d-G" % index
+        _check_trigger(problems, key, triggers_by_key.get(key), team, HELI_SIDE,
+                       "1", HELI_OBJECT, _bitmask(bracket, op), weight, "111")
+
+    # --- spy team (GATECH >=1) --------------------------------------------
+    _check_script_steps(problems, doc, SPY_SCRIPT, _spy_actions())
+    if SPY_TEAM not in team_ids:
+        problems.append("spy team %s missing" % SPY_TEAM)
+    else:
+        if doc.get(SPY_TEAM, "Max") != "1":
+            problems.append("%s Max %r (want 1)" % (SPY_TEAM, doc.get(SPY_TEAM, "Max")))
+        if doc.get(SPY_TEAM, "Script") != SPY_SCRIPT:
+            problems.append("%s script %r (want %s)"
+                            % (SPY_TEAM, doc.get(SPY_TEAM, "Script"), SPY_SCRIPT))
+        _check_units(problems, doc, SPY_TEAM, [(1, "SPY")])
+    _check_trigger(problems, "ZAISPY01-G", triggers_by_key.get("ZAISPY01-G"),
+                   SPY_TEAM, SPY_SIDE, "1", SPY_OBJECT, _bitmask(1, ">="),
+                   SPY_WEIGHT, "111")
+
     # --- pure-function teams ----------------------------------------------
     if FN_SCRIPT not in script_ids:
         problems.append("missing %s" % FN_SCRIPT)
     elif doc.script_actions(FN_SCRIPT) != [int(a) for a, _ in FN_ACTIONS]:
         problems.append("%s actions %r" % (FN_SCRIPT, doc.script_actions(FN_SCRIPT)))
+    for sid, actions in ((BF_LOAD_SCRIPT, BF_LOAD_ACTIONS),
+                         (UNLOAD_SCRIPT, UNLOAD_ACTIONS)):
+        if sid not in script_ids:
+            problems.append("missing %s" % sid)
+        elif doc.script_actions(sid) != [int(a) for a, _ in actions]:
+            problems.append("%s actions %r" % (sid, doc.script_actions(sid)))
     for index, (team, script, side, weight, units) in enumerate(FN_TEAMS, 1):
         if team not in team_ids:
             problems.append("function team %s missing" % team)
@@ -2128,7 +2521,70 @@ def assert_aimd(doc: Aimd, air: dict[str, bool], base_target: int) -> dict:
         _check_units(problems, doc, team, list(units))
         key = "ZAIFN%02d-G" % index
         _check_trigger(problems, key, triggers_by_key.get(key), team, side,
-                       "-1", "<none>", ALWAYS_MASK, weight, "111")
+                       "-1", "<none>", ALWAYS_MASK, weight, "111",
+                       owner=FN_OWNERS.get(team, "<all>"))
+
+    # --- Battle Fort (GATECH-gated) ---------------------------------------
+    if BF_TEAM not in team_ids:
+        problems.append("battle fort team %s missing" % BF_TEAM)
+    else:
+        if doc.get(BF_TEAM, "Script") != BF_LOAD_SCRIPT:
+            problems.append("%s script %r (want %s)"
+                            % (BF_TEAM, doc.get(BF_TEAM, "Script"),
+                               BF_LOAD_SCRIPT))
+        if doc.get(BF_TEAM, "Max") != "1":
+            problems.append("%s Max %r (want 1)"
+                            % (BF_TEAM, doc.get(BF_TEAM, "Max")))
+        _check_units(problems, doc, BF_TEAM,
+                     [(1, "BFRT"), (5, "GGI")])
+    _check_trigger(problems, "ZAIBF01-G", triggers_by_key.get("ZAIBF01-G"),
+                   BF_TEAM, "1", "1", "GATECH", _bitmask(1, ">="), 1000.0,
+                   "111")
+
+    # --- bunker garrison ---------------------------------------------------
+    if BUNKER_SCRIPT not in script_ids:
+        problems.append("missing %s" % BUNKER_SCRIPT)
+    elif doc.script_actions(BUNKER_SCRIPT) != [int(a) for a, _ in BUNKER_ACTIONS]:
+        problems.append("%s actions %r"
+                        % (BUNKER_SCRIPT, doc.script_actions(BUNKER_SCRIPT)))
+    if BUNKER_TEAM not in team_ids:
+        problems.append("bunker team %s missing" % BUNKER_TEAM)
+    else:
+        if doc.get(BUNKER_TEAM, "Script") != BUNKER_SCRIPT:
+            problems.append("%s script %r (want %s)"
+                            % (BUNKER_TEAM, doc.get(BUNKER_TEAM, "Script"), BUNKER_SCRIPT))
+        if doc.get(BUNKER_TEAM, "Max") != "1":
+            problems.append("%s Max %r (want 1)"
+                            % (BUNKER_TEAM, doc.get(BUNKER_TEAM, "Max")))
+        _check_units(problems, doc, BUNKER_TEAM, [(10, "E2")])
+    _check_trigger(problems, "ZAIBUNK01-G", triggers_by_key.get("ZAIBUNK01-G"),
+                   BUNKER_TEAM, "2", "1", "NABNKR", _bitmask(1, ">="), 1000.0, "111")
+
+    # --- Yuri tank bunker --------------------------------------------------
+    if TANKBUNKER_SCRIPT not in script_ids:
+        problems.append("missing %s" % TANKBUNKER_SCRIPT)
+    elif doc.script_actions(TANKBUNKER_SCRIPT) != [int(a) for a, _ in TANKBUNKER_ACTIONS]:
+        problems.append("%s actions %r"
+                        % (TANKBUNKER_SCRIPT, doc.script_actions(TANKBUNKER_SCRIPT)))
+    if TANKBUNKER_TEAM not in team_ids:
+        problems.append("tank bunker team %s missing" % TANKBUNKER_TEAM)
+    else:
+        if doc.get(TANKBUNKER_TEAM, "Script") != TANKBUNKER_SCRIPT:
+            problems.append("%s script %r (want %s)"
+                            % (TANKBUNKER_TEAM,
+                               doc.get(TANKBUNKER_TEAM, "Script"),
+                               TANKBUNKER_SCRIPT))
+        if doc.get(TANKBUNKER_TEAM, "Max") != "10":
+            problems.append("%s Max %r (want 10)"
+                            % (TANKBUNKER_TEAM, doc.get(TANKBUNKER_TEAM, "Max")))
+        if doc.get(TANKBUNKER_TEAM, "AreTeamMembersRecruitable") != "no":
+            problems.append("%s AreTeamMembersRecruitable %r (want no)"
+                            % (TANKBUNKER_TEAM,
+                               doc.get(TANKBUNKER_TEAM, "AreTeamMembersRecruitable")))
+        _check_units(problems, doc, TANKBUNKER_TEAM, [(1, "YTNK")])
+    _check_trigger(problems, "ZAITBNK01-G", triggers_by_key.get("ZAITBNK01-G"),
+                   TANKBUNKER_TEAM, "3", "1", "NATBNK", _bitmask(1, ">="),
+                   1000.0, "111")
 
     normal = 0
     for trig in doc.triggers():
@@ -2149,12 +2605,12 @@ def assert_aimd(doc: Aimd, air: dict[str, bool], base_target: int) -> dict:
         "mcv_teams": len(mcv),
         "superweapon_teams": len(sw),
         "decap_actions": [int(a) for a, _ in DECAP_ACTIONS],
-        "base_target": base_target,
+        "max_bases": max_bases,
         "5000_triggers": normal,
     }
 
 
-def build_aimd(retail_text: str, base_target: int) -> tuple[str, dict, list[str]]:
+def build_aimd(retail_text: str, max_bases: int) -> tuple[str, dict, list[str]]:
     doc = Aimd(retail_text)
     log: list[str] = []
     # rulesmd is needed for the air/ground split; caller passes it via a
@@ -2179,16 +2635,24 @@ def build_aimd(retail_text: str, base_target: int) -> tuple[str, dict, list[str]
     ground_ladder = add_ground_ladder(doc)
     ground_units = add_ground_unit_ladders(doc)
     functions = add_function_teams(doc, log)
-    mcv_added = add_mcv_expand_triggers(doc, base_target)
+    add_battle_fort_team(doc, log)
+    # 必须在 assign_attack_scripts 之后：否则零售脚本 06109AFC-G 会被改回 ZAIATK-CY。
+    add_bunker_team(doc, log)
+    add_tank_bunker_team(doc, log)
+    heli = add_siege_chopper_ladder(doc, log)
+    spy = add_spy_team(doc, log)
+    mcv_added = add_mcv_expand_triggers(doc, max_bases)
     pinned = pin_nation_triggers(doc)
     floors = pin_condition4_floors(doc)
     always = add_always_triggers(doc)
     counters = add_counter_triggers(doc)
     log.append("split=%d ground=%d assigned=%d siege=%d v3=%d mcv=%d nation=%d cond4=%d always=%d counter=%d" % (
         split, ground, assigned, siege, v3, mcv_added, pinned, floors, always, counters))
-    log.append("ladders: air=%d heavy=%d ground=%d ground_units=%d functions=%d"
-               % (air_ladder, heavy_ladder, ground_ladder, ground_units, functions))
-    stats = assert_aimd(doc, air, base_target)
+    log.append("ladders: air=%d heavy=%d ground=%d ground_units=%d functions=%d "
+               "heli=%d spy=%d"
+               % (air_ladder, heavy_ladder, ground_ladder, ground_units, functions,
+                  heli, spy))
+    stats = assert_aimd(doc, air, max_bases)
     stats["ground_scaled"] = ground
     stats["siege_teams"] = siege
     stats["v3_teams"] = v3

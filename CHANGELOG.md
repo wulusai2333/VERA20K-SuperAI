@@ -2,6 +2,22 @@
 
 本项目在 2026-11-22 从零迭代到 2.0，同日继续到 3.7；以下是可复现的功能节点。
 
+## Unreleased — 扩建上限提成参数：默认 5 座，达到后 MCV 扩建不再触发
+
+**改法**：`tools/build_mass_skirmish.py` 新增 `--max-bases N`（`--base-target` 保留为别名；
+stage1 默认 4 → **5**）。`N` 直接写进 3 条 `ZAIEXP01-03-G` 的掩码
+（前 16 字符 `%02x00000000000000`，word(4)=0 即 `<`），并进 `build-report.txt` 的 `max_bases`。
+`assert_aimd` 新增断言：3 条扩展触发器的掩码必须与 `N` 一致——长度不对的掩码会被引擎
+静默丢弃（`parse_ai_trigger_comparison` 返回 `None`），在游戏里表现为「AI 根本不扩建」。
+
+**语义**：`condition=1` 只数本户自己的建造厂类型，所以拥有数到 `N` 时掩码不成立，
+扩建永不触发。两条边角见 `docs/ai-tuning-playbook.md` §9.2：
+① 4 座时已经命中、车在路上的那次展开可能把它顶到 `N+1`，此后不再触发；
+② 工厂对「锚定厂被拆」的补建不属于这条链，不受这个上限约束（本版本刻意不动）。
+
+**验证**：重建后 `mod/MassSkirmish/aimd.ini` 的三条掩码为 `0500000000000000…`，
+`build-report.txt` 记 `profile=stage1 max_bases=5`。
+
 ## Unreleased — 观战者图内保命建筑 `ZAIKEEP`（SpySat 克隆 + Neutral 预置换 owner）；撤回 46→`0,2` 脚本补丁
 
 **背景**：上一版为了绕开永久铁幕，把三支空中脚本的 `46` 换成了 `0,2`（quarry 任意建筑），

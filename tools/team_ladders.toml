@@ -20,7 +20,7 @@
 #   section.mode              exclusive = 同座数只有一档；additive = 满足下界的队可叠加
 #   section.gate              count（按建筑数分档，默认）/ always（常驻，[functional]）
 #   section.max_count         建筑座数上限（本表按 0..max_count 逐档展开）
-#   section.slot_cap          单侧同档并发队伍槽位上限（本仓库 TotalAITeamCap = 14）
+#   section.slot_cap          单侧同档并发队伍槽位上限（本仓库 TotalAITeamCap = 16）
 #   section.pads_per_building 空指部每座停机位数
 #   section.building_types    空指部算数的建筑类型（GAAIRC / AMRADR）
 #   section.korea_building    空指部的国家替补建筑（Korea 只认 GAAIRC）
@@ -72,7 +72,7 @@ mode = "exclusive"
 gate = "count"
 pads_per_building = 4
 max_count = 12
-slot_cap = 14
+slot_cap = 16
 building_types = ["GAAIRC", "AMRADR"]
 korea_building = "GAAIRC"
 note = "空指部按并集分档（4A+8A 是设计内组合）；Korea 只认 GAAIRC（Alliance 不是 Americans，不会建 AMRADR），且 pads=false 不计入停机位求和。"
@@ -159,7 +159,7 @@ label = "战车工厂"
 mode = "exclusive"
 gate = "count"
 max_count = 12
-slot_cap = 14
+slot_cap = 16
 buildings = ["GAWEAP", "NAWEAP", "YAWEAP"]
 note = "exclusive：同一座数每阵营只有一档命中，不叠加。"
 
@@ -332,6 +332,63 @@ intervals = [[4, 12]]
 condition_rows = [">3"]
 
 # ---------------------------------------------------------------------------
+# 武装直升机：苏军 NAWEAP，exclusive；1/2/>=3 座 -> 6/12/20 架 SCHP。
+#   3+ 档固定 20 架，不再设 4+ 档。目标：敌方战车工厂 -> 敌方建造厂。
+# ---------------------------------------------------------------------------
+
+[siege_chopper]
+label = "武装直升机"
+mode = "exclusive"
+gate = "count"
+max_count = 12
+slot_cap = 16
+buildings = ["NAWEAP"]
+note = "SCHP 是 JumpJet 车辆、由重工生产；1/2/>=3 座重工分别出 6/12/20 架，3 座以上固定 20 架；三档权重钉死，不因败仗衰减。"
+
+[[siege_chopper.team]]
+id = "ZAI-HELI-S1"
+team_id = "ZAI-HELI-S1"
+label = "6 架武直（1 座重工）"
+side = 2
+units = 6
+slots = 1
+script = "ZAI-HELI-WF"
+max = 1
+difficulty = "111"
+weight = 60
+intervals = [[1, 1]]
+condition_rows = ["==1"]
+
+[[siege_chopper.team]]
+id = "ZAI-HELI-S2"
+team_id = "ZAI-HELI-S2"
+label = "12 架武直（2 座重工）"
+side = 2
+units = 12
+slots = 1
+script = "ZAI-HELI-WF"
+max = 1
+difficulty = "111"
+weight = 90
+intervals = [[2, 2]]
+condition_rows = ["==2"]
+
+[[siege_chopper.team]]
+id = "ZAI-HELI-S3"
+team_id = "ZAI-HELI-S3"
+label = "20 架武直（>=3 座重工）"
+side = 2
+units = 20
+slots = 1
+script = "ZAI-HELI-WF"
+max = 1
+difficulty = "111"
+weight = 120
+intervals = [[3, 12]]
+condition_rows = [">=3"]
+note = "20 架对应 3+ 座重工；目标：战车工厂 -> 建造厂。"
+
+# ---------------------------------------------------------------------------
 # 兵营：exclusive，按 side 绑定 buildings[side-1]。
 #   1 座 -> 10 人；2 座 -> 20；>=3 座 -> 30。
 # ---------------------------------------------------------------------------
@@ -341,7 +398,7 @@ label = "兵营"
 mode = "exclusive"
 gate = "count"
 max_count = 12
-slot_cap = 14
+slot_cap = 16
 buildings = ["GAPILE", "NAHAND", "YABRCK"]
 note = "exclusive：同一座数每阵营只有一档命中，不叠加。"
 
@@ -472,6 +529,35 @@ intervals = [[3, 12]]
 condition_rows = [">=3"]
 
 # ---------------------------------------------------------------------------
+# 间谍：盟军 GATECH，exclusive；>=1 座 -> 1 名 SPY。
+#   目标次序：重工 -> 兵营 -> 电厂。权重钉死，不因败仗衰减。
+# ---------------------------------------------------------------------------
+
+[spy]
+label = "间谍"
+mode = "exclusive"
+gate = "count"
+max_count = 12
+slot_cap = 16
+buildings = ["GATECH"]
+note = "SPY 是盟军专属、需要 GATECH；>=1 座战斗实验室即启用 1 名间谍，脚本按重工->兵营->电厂顺序渗透。"
+
+[[spy.team]]
+id = "ZAI-SPY-KEY"
+team_id = "ZAI-SPY-KEY"
+label = "1 间谍（重工->兵营->电厂）"
+side = 1
+units = 1
+slots = 1
+script = "ZAI-SPY-CY"
+max = 1
+difficulty = "111"
+weight = 50
+intervals = [[1, 12]]
+condition_rows = [">=1"]
+note = "开场 0,4 先伪装，随后按重工->兵营->电厂的优先级依次 47/46；权重三档相同，不衰减。"
+
+# ---------------------------------------------------------------------------
 # 基洛夫：苏军 NAWEAP，exclusive；1/2/3+ 座 -> 1/2/3 架，脚本 ZAI-AIR-PWR。
 # ---------------------------------------------------------------------------
 
@@ -480,7 +566,7 @@ label = "基洛夫空艇"
 mode = "exclusive"
 gate = "count"
 max_count = 12
-slot_cap = 14
+slot_cap = 16
 buildings = ["NAWEAP"]
 note = "苏军重空军：1/2/3+ 座重工分别出 1/2/3 架基洛夫。"
 
@@ -535,7 +621,7 @@ label = "幽浮"
 mode = "exclusive"
 gate = "count"
 max_count = 12
-slot_cap = 14
+slot_cap = 16
 buildings = ["YAWEAP"]
 note = "尤里重空军：1/2/3/>3 座重工分别出 2/4/6/8 架幽浮。"
 
@@ -604,7 +690,7 @@ label = "恐怖机器人"
 mode = "exclusive"
 gate = "count"
 max_count = 12
-slot_cap = 14
+slot_cap = 16
 buildings = ["NAWEAP"]
 note = "苏军地面职能：1/2/3/>3 座重工分别出 4/6/8/10 个恐怖机器人。"
 
@@ -673,7 +759,7 @@ label = "脑车"
 mode = "exclusive"
 gate = "count"
 max_count = 12
-slot_cap = 14
+slot_cap = 16
 buildings = ["YAWEAP"]
 note = "尤里地面职能：1/2/3/>3 座重工分别出 4/6/8/10 辆脑车。"
 
@@ -826,3 +912,99 @@ script = "ZAIATK-CY"
 max = 1
 difficulty = "111"
 weight = 100
+
+[[functional.team]]
+id = "1 Flak Track + 5 Ivan"
+team_id = "0A42EBFC-G"
+label = "1 履带车 + 5 疯狂伊文（突进卸载贴弹）"
+side = 2
+units = 6
+slots = 1
+script = "ZAI-FN-UNLOAD"
+max = 1
+difficulty = "111"
+weight = 1000
+note = "伊文炸弹 FireInTransport=no，车内贴不了弹，必须落地：脚本 54 回基地停稳 → 14 逐个装载 → 53 突进 → 8 卸载；43 会等“装满”，死一个兵就永久卡死，已删。"
+
+[[functional.team]]
+id = "1 Flak Track + 5 Terrorist"
+team_id = "06BC27CC-G"
+label = "1 履带车 + 5 恐怖分子（突进卸载自爆）"
+side = 2
+units = 6
+slots = 1
+script = "ZAI-FN-UNLOAD"
+max = 1
+difficulty = "111"
+weight = 1000
+owner = "Confederation"
+note = "恐怖分子 FireInTransport=no，必须落地自爆；TERROR 带 RequiredHouses=Confederation（只有古巴能造），触发器 owner 必须是 Confederation，否则非古巴 AI 永远凑不满、永久占队槽。"
+
+[battle_fort]
+label = "战斗要塞"
+mode = "exclusive"
+gate = "count"
+max_count = 12
+slot_cap = 16
+buildings = ["GATECH"]
+note = "BFRT 需要 GATECH；condition=1 只在自己有高科后才允许建队，避免步兵先造、要塞等科技。"
+
+[[battle_fort.team]]
+id = "ZAI-BF-1"
+team_id = "07C257EC-G"
+label = "1 要塞 + 5 重装大兵（正好 5 座，有高科才出）"
+side = 1
+units = 6
+slots = 1
+script = "ZAI-FN-BF-LOAD"
+max = 1
+difficulty = "111"
+weight = 1000
+intervals = [[1, 12]]
+condition_rows = [">=1"]
+
+[bunker]
+label = "战斗碉堡"
+mode = "exclusive"
+gate = "count"
+max_count = 12
+slot_cap = 16
+buildings = ["NABNKR"]
+note = "苏军 AI 造出碉堡后派 10 动员兵用动作 63 进驻；>=1 覆盖 1~12 座，避免 ==1/==2 的死区。"
+
+[[bunker.team]]
+id = "ZAI-BUNK-1"
+team_id = "0610813C-G"
+label = "10 动员兵进驻战斗碉堡"
+side = 2
+units = 10
+slots = 1
+script = "06109AFC-G"
+max = 1
+difficulty = "111"
+weight = 1000
+intervals = [[1, 12]]
+condition_rows = [">=1"]
+
+[tank_bunker]
+label = "坦克碉堡"
+mode = "exclusive"
+gate = "count"
+max_count = 12
+slot_cap = 16
+buildings = ["NATBNK"]
+note = "尤里 AI 造出坦克碉堡后派 1 辆盖特用动作 61 进驻；>=1 覆盖 1~12 座。"
+
+[[tank_bunker.team]]
+id = "ZAI-TBNK-1"
+team_id = "ZAI-FN-TANKBUNKER"
+label = "1 盖特坦克进驻坦克碉堡"
+side = 3
+units = 1
+slots = 1
+script = "ZAI-FN-TB-ENTER"
+max = 10
+difficulty = "111"
+weight = 1000
+intervals = [[1, 12]]
+condition_rows = [">=1"]
