@@ -119,13 +119,13 @@ vera20k.exe --generate-map --sed tools/sed/flat160.sed --output Flat160-raw.yrm 
 再改造成纯平观战图：
 
 ```bash
-# 200：与 30/120 同一套触发器（揭图 + 铁幕 + 猎杀），玩家出生点沿用原始航点
+# 200：与 30/120 同一套触发器（揭图 + 猎杀，不再加永久铁幕），玩家出生点沿用原始航点
 python tools/build_maps.py flat \
   --src Flat200-raw.yrm --out maps/SuperAI-Flat200.yrm \
   --name "Super AI Flat 200" --players 8 --triggers full \
   --terrain-newline crlf
 
-# 30：揭图 + 铁幕（1 秒起）+ 猎杀，玩家在左下角内侧 4 格
+# 30：揭图 + 猎杀，玩家在左下角内侧 4 格
 python tools/build_maps.py flat \
   --src Flat30-raw.yrm --out maps/SuperAI-Flat30.yrm \
   --name "Super AI Flat 30" --players 30 --triggers full --player-inside 2
@@ -146,12 +146,44 @@ python tools/build_maps.py retrigger \
   --out maps/SuperAI-FlatTemperate-120-Center.yrm --players 120 --triggers full
 ```
 
+### 2.3 观战者图内保命建筑（`ZAIKEEP`）
+
+每张观战图都要在 **playfield 内** 放一个 `ZAIKEEP`：它不属于任何 AI `46` 列表，扫描类选靶
+又会被 `LegalTarget=no` 在评分前拒绝（`greatest_threat.rs:2794-2798`），所以 AI 既不会锁它
+也不会打它；`KeepAlive=yes` 保证观战者卖光图心基地后不判负。
+`ZAIKEEP` 是 SpySat 克隆：`Radar=yes` + `SpySat=yes` 同时提供雷达/小地图和全图，
+`Power=0` + `Powered=false`（0 电量，不耗电、低电量不会离线），`Sight=2` 用于人类 house
+的 provider discovery 门。**不要放图外**：图外实体不进
+`HouseTracking`/`game_alive` 的有效判定，实机会“卖基地立刻结束”。地图重建后必须重跑：
+
+```bash
+python tools/add_spectator_anchor.py --all
+```
+
+工具按 `Size`/`LocalSize`/`[IsoMapPack5]` 计算 playfield，选**图内**、离 0 号航点 3–8 格、
+离 AI 出生点尽量远的 1×1 空地（Ice Lake 的观战者起点本身在图外，则退化为任意图内空地），
+然后写：
+
+- `[Structures] <key>=Neutral,ZAIKEEP,600,x,y,0,ZAIKEEPANCHOR`（`Neutral` 加载时存在，建筑确实生成）；
+- `[Tags] ZAIKEEPANCHOR=0,ObserverAnchor,01000030`；
+- `[Triggers] 01000030=<none>,<none>,ObserverAnchor,0,1,1,1,0`（0 秒）；
+- `[Actions] 01000030=1,14,0,4475,0,0,0,0,A`（`14` = Change House；`4475`=`0x117B` =
+  player-at-slot-0，把带 tag 的建筑转给观战者，不依赖所选国家）。
+
+**不要**把预置建筑 owner 写成 `Americans`：地图加载时运行时 house 还不存在，引擎会
+`Skipping map Techno ... before constructor resolution` 把它丢掉；`Neutral` 是加载时就有的
+house。重复运行会替换旧 anchor 行/触发器，不会叠加。
+`ZAIKEEP` 由 `tools/build_mass_skirmish.py` / `tools/build_mod.py` 追加到
+`[BuildingTypes]` 末尾（MassSkirmish `407`、SuperAI `408`），零售 dense 序号（46 的参数）
+不变。**不要把 anchor 放进 0 号航点 4×4 建造厂本体**：工具已按 3–8 环避开。
+
 参数：
 
 | 参数 | 说明 |
 | --- | --- |
 | `--players` | 出生点数量；省略时从 `[Waypoints]` 读取 |
-| `--triggers full\|hunt` | `full` = 揭图 + 铁幕 + 猎杀；`hunt` = 只加猎杀 |
+| `--triggers full\|hunt` | `full` = 揭图 + 猎杀（默认不再加永久铁幕）；`hunt` = 只加猎杀 |
+| `--iron-curtain` | 旧行为，额外加永久铁幕；默认关，观战图不需要 |
 | `--player-inside N` | 在可玩区菱形内扫出左下角、且 4×4 建造厂地基 + N 格余量放得下的格子（30/120 用 2） |
 | `--move-player-corner` | 把 0 号位移到可玩区下方 `--corner-gap` 格（老方案，需先把 MCV 开进来） |
 | `--tile` / `--sub` / `--height` | 统一地形参数，默认 418 / 0 / 4 |

@@ -2,6 +2,79 @@
 
 本项目在 2026-11-22 从零迭代到 2.0，同日继续到 3.7；以下是可复现的功能节点。
 
+## Unreleased — 观战者图内保命建筑 `ZAIKEEP`（SpySat 克隆 + Neutral 预置换 owner）；撤回 46→`0,2` 脚本补丁
+
+**背景**：上一版为了绕开永久铁幕，把三支空中脚本的 `46` 换成了 `0,2`（quarry 任意建筑），
+这会改掉「空军定点拆建造厂」的语义。本次**回退脚本补丁**（`aimd.ini` 与改动前快照
+`B8EFC80A…` 逐字节一致），改用地图层的图内保命建筑。
+
+**根因（不变）**：空中队脚本用 `46`（攻击敌建筑，mode 2 = 全图最近）挑建造厂，而
+`team_find_target_building` 不查目标是否无敌/能否开火（`VERA20K-src/src/sim/team_script_vm/
+actions.rs:3081-3131`）；电脑对铁幕目标 `GetFireError` 恒 `Illegal`（T16，
+`src/sim/combat/fire_error.rs:992-1002`），飞机不投弹、弹药不扣，`Mission_Attack` 无限重试；
+`team_coordinate_attack` 每 8 帧的 `retarget` 又把 `46` 挑回的同一栋写回去（`:3202-3209`、
+`:211-222`）。只要图心还有 ConYard，46 就仍会锁它——这是本条的已知边界。
+
+**改法**：新增独立建筑类型 `ZAIKEEP`（`[BuildingTypes]` 末尾追加：MassSkirmish `407`、
+SuperAI `408`，不移动任何零售 dense 序号）：
+
+```ini
+[ZAIKEEP]
+Image=GASPST        ; 零售 SpySat Uplink 图，肉眼可见
+Foundation=1x1
+Sight=2             ; 人类 house 的 provider 有 discovery 门，Sight=2 让 anchor 自己可被发现
+Radar=yes           ; 0 电量也提供雷达/minimap（引擎只在 Powered=yes 且有正消耗时才按电量 gate）
+SpySat=yes          ; 全图揭示
+Power=0
+Powered=false
+ThreatPosed=0
+AIBuildThis=no
+TechLevel=-1
+LegalTarget=no      ; AI 选靶在评分前拒绝（greatest_threat.rs:2794-2798）
+BaseNormal=yes
+Insignificant=no
+KeepAlive=yes       ; Ares：卖光其余建筑也不判负
+Unsellable=yes
+Capturable=no
+Immune=yes
+```
+
+- 它不是任何 AI `46` 列表里的类型（46 只认 CY/WEAP/PILE/POWR）；扫描类选靶由
+  `LegalTarget=no` 在评分前拒绝（`greatest_threat.rs:2794-2798`）。所以 AI 不会锁它，也不会打它。
+- `Radar=yes` + `SpySat=yes` 同时开：雷达/minimap 和全图都由它提供；`Power=0` +
+  `Powered=false` 让它不耗电、也不会因低电量离线（引擎的电量 gate 只作用于
+  `Powered=yes` 且有正消耗的建筑）。`Sight=2` 用于人类 house 的 provider discovery 门。
+- **必须在 playfield 内**：图外创建的实体不进入 `HouseTracking`/`game_alive` 的有效判定，
+  实机表现为“卖基地立刻结束”。
+- 地图层不把建筑 owner 写成 `Americans`（实测 `Skipping map Techno ZAIKEEP owned by Americans
+  before constructor resolution`：地图加载时运行时 house 还不存在，预置建筑会被丢弃）。
+  `tools/add_spectator_anchor.py` 改为给 8 张图写：
+  - `[Structures] <key>=Neutral,ZAIKEEP,600,x,y,0,ZAIKEEPANCHOR`（`Neutral` 在加载时存在，
+    所以建筑确实生成；图内落点）；
+  - `[Tags] ZAIKEEPANCHOR=0,ObserverAnchor,01000030`；
+  - `[Triggers] 01000030=<none>,<none>,ObserverAnchor,0,1,1,1,0`（0 秒）；
+  - `[Actions] 01000030=1,14,0,4475,0,0,0,0,A`（action `14` = 把带 tag 的对象换 owner；
+    `4475`=`0x117B` = player-at-slot-0，不依赖观战者选的国家）。
+  这样建筑先以 `Neutral` 生成，再由触发器在局内转给观战者；`tools/build_mass_skirmish.py` 与
+  `build_mod.py` 负责追加类型与段；`check_retail` 的 append-only 规则允许新行。
+- **移除观战图的永久铁幕**：anchor 接管保命后，8 张图删除 `IronCurtain`（`01000010`）与
+  `IronCurtainStart`（`01000020`）的 Trigger/Event/Action/Tag；`veramap.trigger_block` 默认不再
+  加 IC，`build_maps.py --triggers full` 现在 = RevealAll + AIHunt（旧行为需显式
+  `--iron-curtain`）。这样观战者基地不再是打不动的目标，46 不会锁在铁幕基地上，飞机不会再
+  盘旋；基地被摧毁后观战者仍靠 `ZAIKEEP` 留在局内。
+- 观战者卖光/失去图心基地后，46 没有可打的建筑目标，空中队转打其他家；`ZAIKEEP` 让观战者
+  留在局内（单人对全 AI 时也避免对局因观战者失败而提前结束）。
+
+**影响面**：不改变 46、quarry、空军编队；观战图移除永久铁幕，新增一个零售地图不会引用的类型，
+以及每张图一个图内 `Neutral` 预置 + 一个 0 秒的 Change House 触发器。旧录像不同步
+（地图/规则哈希变化）；`rulesmd.ini` 的零售段只追加新类型。
+
+**验证**：`check.py --mod MassSkirmish` 与 `--mod SuperAI` 8 张图全过；`check_retail`
+MassSkirmish 47 条不变、SuperAI `retail diff OK`；`aimd.ini` 与快照 SHA 一致。无头日志显示
+`Parsed 1 map entities (... 1 structures)`、无 `Skipping map Techno`，且 transfer 后
+`Entities 'VERA-OBSERVER': 2 units, rx=142..150`（MCV + anchor）；8 图已无 `,109,` 动作、
+无 `IronCurtain` 触发器。卖基地是否不判负仍需实机确认。
+
 ## Unreleased — 飞机「盘旋不攻击也不返航」：Ares 不丢飞机的非法目标
 
 **反馈**：实机偶发 AI 飞机飞到目标上空长时间盘旋，既不攻击也不返航。

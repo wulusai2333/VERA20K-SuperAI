@@ -138,6 +138,23 @@
 
   > 编队注：基洛夫三类队在本轮由 8→**3** 架、`Max` 3→**2**（观感：8 架一队太密）；火箭兵/机场机未动。
   > 该表是**当前数据事实**，随生成器同步（`tools/mass_skirmish_aimd.py::boost_air_teams`）。
+  >
+  > **更正 3c（2026-11-28，图内保命建筑方案）**：上表是 11-27 的旧快照，且 ORCA 队早已不挂
+  > `08A2135C-G`。当前生成器的实际值是：4 机基础 ORCA 队 / Korea 回收队用 `ZAI-AIR-KEY`；
+  > 8 机重队 / 12ORCA / 20ORCA 用 `ZAI-AIR-CY`；基洛夫用 `ZAI-AIR-PWR`；30 架火箭兵队用
+  > `ZAIATK-CY`。**11-28 曾把三支空中脚本改成 `0,2 / 49`，同日已回退**：`aimd.ini` 与改动前
+  > 快照 `B8EFC80A…` 逐字节一致，三支脚本恢复 `46` 列表。
+  > 铁幕锁死改由地图层的**图内** `ZAIKEEP` 保命建筑处理（`LegalTarget=no` + `KeepAlive=yes`，
+  > 外观是零售 SpySat 克隆）：观战者卖光图心基地后，46 没有可打目标，空中队转打其他家；
+  > `ZAIKEEP` 让观战者留在局内。
+  > 注意：**图外**建筑不进 `HouseTracking`/`game_alive` 判定，实机仍会判负；预置建筑 owner
+  > 不能写 `Americans`（会被 `Skipping map Techno ... before constructor resolution` 丢弃），
+  > 所以写成 `Neutral` 预置 + 0 秒 action `14`（换 owner，目标 `4475`=`player-at-slot-0`）
+  > 转给观战者。8 张观战图已删除 `IronCurtain`/`IronCurtainStart`；
+  > `build_maps.py --triggers full` 默认不再加永久铁幕（旧行为需显式 `--iron-curtain`）。
+  > 因此观战者基地不再是 46 打不动的目标，飞机不会再锁在铁幕基地上盘旋；基地被打掉后靠
+  > `ZAIKEEP` 继续观战。**不要把 anchor 放图外**，也不要再把预置 owner 写成 `Americans`。
+  > 详见 `CHANGELOG.md`。
 
   所以：**ZEP/JUMPJET 队**走 `53` 集结 + `46` 打建筑；**ORCA 队纯 `0,<quarry>`**，没有 `53`、没有 `46`。
   BEAG 队（`0CB1CDEC-G` Nation Korea - 1）`Max=0`（:3393）—— `at_max_teams` 判
