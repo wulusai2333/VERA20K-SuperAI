@@ -420,7 +420,7 @@ def replace_waypoints(text: str, cells, newline: str = "\r\n") -> str:
 def trigger_block(
     player_count: int,
     reveal: bool = True,
-    iron_curtain: bool = True,
+    iron_curtain: bool = False,
     iron_curtain_initial: bool = False,
     hunt: bool = True,
     hunt_chunk: int = 10,
@@ -434,7 +434,8 @@ def trigger_block(
     """Build a trigger block for a spectator map.
 
     * ``RevealAll``   - action 16, one second after start.
-    * ``IronCurtain`` - action 109 at waypoint 0 every 10 s.
+    * ``IronCurtain`` - optional legacy action 109 at waypoint 0 every 10 s
+      (default off; the observer ``ZAIKEEP`` anchor replaces it).
     * ``AIHuntNN``    - action 6 (All to Hunt) for slots 1..player_count-1,
       every 60 s by default (``hunt_interval``).  Ares ``Player @ X`` selectors
       are ``0x117B + slot``.

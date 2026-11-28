@@ -2298,9 +2298,74 @@ def build_rules(source_dir, out_dir):
             "AIBuildCounts targets not found as sections: %r (a typo here is "
             "silently ignored by the engine)" % sorted(missing))
     lines = out
+    apply_keepalive_building(lines)
+    for needle in ("Power=0", "Powered=false", "Radar=yes", "SpySat=yes", "Sight=2"):
+        assert needle in KEEPALIVE_SECTION, "ZAIKEEP lost %s" % needle
 
     open(os.path.join(out_dir, "rulesmd.ini"), "wb").write("".join(lines).encode("latin-1"))
     return len(inserted)
+
+
+#: The spectator's survival anchor, appended as a new BuildingType so retail
+#: maps' light posts keep their stock behaviour.  `PlaceAnywhere` lets a map
+#: seed it outside the playfield; action 46 never lists it and every scan
+#: refuses an out-of-playfield candidate.
+KEEPALIVE_SECTION = """\
+Name=Observer Satellite
+Image=GASPST
+BuildCat=Combat
+Prerequisite=
+Strength=10000
+Radar=yes
+SpySat=yes
+Armor=steel
+TechLevel=-1
+Adjacent=2
+Sight=2
+Owner=British,French,Germans,Americans,Alliance,Russians,Confederation,Africans,Arabs,YuriCountry
+AIBasePlanningSide=0
+Cost=1
+Points=0
+Power=0
+Powered=false
+Capturable=no
+Crewed=no
+ThreatPosed=0
+AIBuildThis=no
+Foundation=1x1
+LegalTarget=no
+BaseNormal=yes
+Insignificant=no
+KeepAlive=yes
+Unsellable=yes
+Immune=yes"""
+
+
+def apply_keepalive_building(lines: list[str]) -> None:
+    """Append ``ZAIKEEP`` to ``[BuildingTypes]`` and its section at the end.
+
+    Appending keeps every retail dense index (action 46's arguments) intact.
+    """
+    try:
+        start = next(i for i, line in enumerate(lines)
+                     if line.strip().lower() == "[buildingtypes]")
+    except StopIteration:
+        raise SystemExit("[BuildingTypes] not found")
+    end = next((i for i in range(start + 1, len(lines))
+                if lines[i].lstrip().startswith("[")), len(lines))
+    numbers = []
+    last_row = start
+    for i in range(start + 1, end):
+        match = re.match(r"^\s*(\d+)\s*=", lines[i])
+        if match:
+            numbers.append(int(match.group(1)))
+            last_row = i
+    if not numbers:
+        raise SystemExit("[BuildingTypes] has no numeric rows")
+    lines.insert(last_row + 1, "%d=ZAIKEEP\r\n" % (max(numbers) + 1))
+    lines.append("\r\n[ZAIKEEP]\r\n")
+    for row in KEEPALIVE_SECTION.splitlines():
+        lines.append(row + "\r\n")
 
 
 class Aimd:
@@ -3136,19 +3201,22 @@ def assert_airfield_expansion(rules_lines, aimd_lines):
     if not rows:
         problems.append("[BuildingTypes] is empty or missing")
     else:
-        index, name = rows[-1]
-        if name != KOREAN_AIRFIELD:
-            problems.append("[BuildingTypes] last row is %d=%s, expected %d=%s "
-                            "(append at the end, never into a retail gap)"
-                            % (index, name, AIRFIELD_REGISTRY_INDEX,
-                               KOREAN_AIRFIELD))
-        elif index != AIRFIELD_REGISTRY_INDEX:
+        korea = next(((index, name) for index, name in rows
+                      if name == KOREAN_AIRFIELD), None)
+        if korea is None:
+            problems.append("[BuildingTypes] does not register %s"
+                            % KOREAN_AIRFIELD)
+        elif korea[0] != AIRFIELD_REGISTRY_INDEX:
             problems.append("[BuildingTypes] registers %s at %d, expected %d"
-                            % (KOREAN_AIRFIELD, index, AIRFIELD_REGISTRY_INDEX))
-        highest = max(key for key, _name in rows)
-        if index != highest:
-            problems.append("[BuildingTypes] has a row (%d) above %s"
-                            % (highest, KOREAN_AIRFIELD))
+                            % (KOREAN_AIRFIELD, korea[0],
+                               AIRFIELD_REGISTRY_INDEX))
+        # ZAIKEEP is the only row allowed above the Korean airfield: the
+        # spectator anchor is appended after every retail row.
+        above = [(index, name) for index, name in rows
+                 if index > AIRFIELD_REGISTRY_INDEX and name != "ZAIKEEP"]
+        if above:
+            problems.append("[BuildingTypes] rows above %s: %r"
+                            % (KOREAN_AIRFIELD, above[:3]))
 
     for unit in sorted(AIRPORT_AIRCRAFT):
         got = value(unit, "Dock")

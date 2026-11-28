@@ -1,0 +1,828 @@
+# tools/team_ladders.toml — AI 队伍阶梯的单一数据源（设计资产，不是 mod 数据）
+#
+# 本文件不参与 build_mass_skirmish.py / install.py 的任何流程，只被
+# tools/check_team_ladders.py 读取：
+#   - 静态：按建筑座数 0..max_count 展开每档的激活队伍、停机位 / 槽位 / 条件行；
+#   - --aimd：把同样的期望与 aimd.ini 的 TeamType / TaskForce / AITriggerTypes
+#     逐队交叉校验（团队存在、单位数、Max / Script、触发器条件 / 对象 / 权重）。
+#
+# schema_version = 2（2026-11-28 换代）：
+# - 每队必填 team_id = aimd 里真实 TeamType id；--aimd 靠它反查。
+# - 空指部 / 战车工厂 / 兵营 / 基洛夫 / 幽浮 / 恐怖机器人 / 脑车都按建筑数分档；
+#   [functional] 是 condition=-1 的常驻职能队，不分档。
+# - 空指部是**并集**阶梯（同一档可 4A + 8A 并存，是设计内组合）；
+#   战车工厂 / 兵营 / 基洛夫 / 幽浮是 **exclusive**（同一座数只有一档命中，不叠加）。
+# - 条件行口径：condition_rows 的每一项是一条独立触发器；多建筑类型段（空指部）
+#   要求每个类型各一份同样的条件行，--aimd 按「每个 building 类型独立、同座数多条
+#   并集」重算。
+#
+# 字段说明：
+#   section.mode              exclusive = 同座数只有一档；additive = 满足下界的队可叠加
+#   section.gate              count（按建筑数分档，默认）/ always（常驻，[functional]）
+#   section.max_count         建筑座数上限（本表按 0..max_count 逐档展开）
+#   section.slot_cap          单侧同档并发队伍槽位上限（本仓库 TotalAITeamCap = 14）
+#   section.pads_per_building 空指部每座停机位数
+#   section.building_types    空指部算数的建筑类型（GAAIRC / AMRADR）
+#   section.korea_building    空指部的国家替补建筑（Korea 只认 GAAIRC）
+#   section.buildings         地面段：side 1/2/3 绑定 buildings[0/1/2]；单元素 = 全绑它
+#   team.team_id              aimd TeamType id（必填）
+#   team.size（空指部）       每队飞机数
+#   team.units（地面/职能）   每队单位数
+#   team.slots                队伍槽位（默认 1）
+#   team.script               aimd TeamType.Script
+#   team.max                  aimd TeamType.Max（同户同时存在的队数上限）
+#   team.difficulty           三位 0/1（Easy, Normal, Hard），非 0 即启用
+#   team.weight               AITriggerTypes 权重（本仓库刻度 10..5000，5000 = 接管）
+#   team.intervals            激活座数闭区间，可多段：[[a, b], ...]
+#   team.condition_rows       触发条件行：==N / >=N / >N / <=N / <N / !=N
+#   team.side                 1 盟军 / 2 苏军 / 3 尤里；空指部可省（省 = 不校验 side）
+#   team.pads                 默认 true；false = 不计入停机位求和，也不参与同尺寸重叠判定
+#   team.building_types       队级覆盖段级 building_types（Korea 用）
+#   team.note                 给人看的备注
+#
+# Korea 停机位口径（pads = false）：
+#   BEAG 的 RequiredHouses=Alliance、ORCA 的 ForbiddenHouses=Alliance，所以一个
+#   Alliance 户只会出 BEAG、一个非 Alliance 户只会出 ORCA，二者**永不同时占停机位**。
+#   把 Korea（4 架 BEAG）和 4A（4 架 ORCA）按并集相加是错的口径，因此 Korea 标记
+#   pads=false：仍参与 TeamType / trigger 交叉校验，但不计入 sum(size)，也不参与
+#   「同尺寸队伍重复激活」判定。Korea 只有 1 条触发器、object 只允许 GAAIRC。
+#
+# 触发器语义（重要）：每个 condition 行是一条独立触发器，同一座数可多条同时命中。
+# 空指部按并集工作；地面 / 重空军 / 幽浮按 exclusive 工作（同座数只有一档）。
+
+schema_version = 2
+updated = "2026-11-28"
+source = "design source of truth; only read by tools/check_team_ladders.py"
+
+# ---------------------------------------------------------------------------
+# 空指部：1 座 = 4 个停机位；并集阶梯。
+#   1-2   -> 4A
+#   3-4   -> 4A + 8A
+#   5-6   -> 8A + 12A
+#   7-9   -> 8A + 20
+#   10    -> 8A + 12A + 20（40 架 / 40 pads，正好满）
+#   11-12 -> 8A + 20
+# 4A 是 111（Easy/Normal 保留 4 架队；原 001 只给 Hard）；8A/12A/20 仍只给 Hard。
+# Korea 是 Alliance 专属 4 架国家替补（BEAG），只 GAAIRC，pads=false。
+# ---------------------------------------------------------------------------
+
+[airfield]
+label = "空指部"
+mode = "exclusive"
+gate = "count"
+pads_per_building = 4
+max_count = 12
+slot_cap = 14
+building_types = ["GAAIRC", "AMRADR"]
+korea_building = "GAAIRC"
+note = "空指部按并集分档（4A+8A 是设计内组合）；Korea 只认 GAAIRC（Alliance 不是 Americans，不会建 AMRADR），且 pads=false 不计入停机位求和。"
+
+[[airfield.team]]
+id = "4A"
+team_id = "0CAC9EFC-G"
+label = "4 架机场队（拆重工/兵营/电厂）"
+size = 4
+slots = 1
+script = "ZAI-AIR-KEY"
+max = 1
+difficulty = "111"
+weight = 500
+intervals = [[1, 4]]
+condition_rows = ["==1", "==2", "==3", "==4"]
+note = "严格匹配：<=4 会含 0（0 座也触发 = 没有停机位），>=1 会盖到 5..12。Easy/Normal 也保留 4 架队。"
+
+[[airfield.team]]
+id = "8A"
+team_id = "ZAI-HVY-0CAC9EFC-G"
+label = "8 架机场队（拆建造厂，仅 Hard）"
+size = 8
+slots = 1
+script = "ZAI-AIR-CY"
+max = 1
+difficulty = "001"
+weight = 500
+intervals = [[3, 12]]
+condition_rows = [">=3"]
+note = "上界就是 12（= max_count），所以单条 >=3 可以精确表达。"
+
+[[airfield.team]]
+id = "12A"
+team_id = "ZAI-AIR-12ORCA"
+label = "12 架机场队（5-6 座、10 座）"
+size = 12
+slots = 1
+script = "ZAI-AIR-CY"
+max = 1
+difficulty = "001"
+weight = 500
+intervals = [[5, 6], [10, 10]]
+condition_rows = ["==5", "==6", "==10"]
+note = "两段有界区间：>=5 会含 7-9 和 11-12，<=6 会含 0-4，必须逐值 ==。"
+
+[[airfield.team]]
+id = "20"
+team_id = "ZAI-AIR-20ORCA"
+label = "20 架机场队（7 座以上）"
+size = 20
+slots = 1
+script = "ZAI-AIR-CY"
+max = 1
+difficulty = "001"
+weight = 500
+intervals = [[7, 12]]
+condition_rows = [">=7"]
+note = "上界就是 12（= max_count），所以单条 >=7 可以精确表达。"
+
+[[airfield.team]]
+id = "Korea"
+team_id = "0CB1CDEC-G"
+label = "韩国黑鹰队（Alliance 专属 4 架 BEAG）"
+size = 4
+slots = 1
+script = "ZAI-AIR-KEY"
+max = 1
+difficulty = "111"
+weight = 100
+intervals = [[1, 12]]
+condition_rows = [">=1"]
+building_types = ["GAAIRC"]
+pads = false
+note = "BEAG RequiredHouses=Alliance / ORCA ForbiddenHouses=Alliance，二者永不同时占 pads，故 pads=false；只 1 条触发器、只 GAAIRC、>=1。"
+
+# ---------------------------------------------------------------------------
+# 战车工厂：exclusive，按 side 绑定 buildings[side-1]。
+#   1 座 -> 8 单位；2 座 -> 12；3 座 -> 16；>3 座 -> 20（单条 >3 = 4..12）。
+# ---------------------------------------------------------------------------
+
+[war_factory]
+label = "战车工厂"
+mode = "exclusive"
+gate = "count"
+max_count = 12
+slot_cap = 14
+buildings = ["GAWEAP", "NAWEAP", "YAWEAP"]
+note = "exclusive：同一座数每阵营只有一档命中，不叠加。"
+
+[[war_factory.team]]
+id = "ZAI-WF-A1"
+team_id = "ZAI-WF-A1"
+label = "盟军战车 1 档（1 座 8 单位）"
+side = 1
+units = 8
+slots = 1
+script = "ZAIATK-CY"
+max = 1
+difficulty = "111"
+weight = 60
+intervals = [[1, 1]]
+condition_rows = ["==1"]
+
+[[war_factory.team]]
+id = "ZAI-WF-A2"
+team_id = "ZAI-WF-A2"
+label = "盟军战车 2 档（2 座 12 单位）"
+side = 1
+units = 12
+slots = 1
+script = "ZAIATK-CY"
+max = 1
+difficulty = "111"
+weight = 80
+intervals = [[2, 2]]
+condition_rows = ["==2"]
+
+[[war_factory.team]]
+id = "ZAI-WF-A3"
+team_id = "ZAI-WF-A3"
+label = "盟军战车 3 档（3 座 16 单位）"
+side = 1
+units = 16
+slots = 1
+script = "ZAIATK-CY"
+max = 1
+difficulty = "111"
+weight = 100
+intervals = [[3, 3]]
+condition_rows = ["==3"]
+
+[[war_factory.team]]
+id = "ZAI-WF-A4"
+team_id = "ZAI-WF-A4"
+label = "盟军战车 4 档（>3 座 20 单位）"
+side = 1
+units = 20
+slots = 1
+script = "ZAIATK-CY"
+max = 1
+difficulty = "111"
+weight = 120
+intervals = [[4, 12]]
+condition_rows = [">3"]
+
+[[war_factory.team]]
+id = "ZAI-WF-S1"
+team_id = "ZAI-WF-S1"
+label = "苏军战车 1 档（1 座 8 单位）"
+side = 2
+units = 8
+slots = 1
+script = "ZAIATK-CY"
+max = 1
+difficulty = "111"
+weight = 60
+intervals = [[1, 1]]
+condition_rows = ["==1"]
+
+[[war_factory.team]]
+id = "ZAI-WF-S2"
+team_id = "ZAI-WF-S2"
+label = "苏军战车 2 档（2 座 12 单位）"
+side = 2
+units = 12
+slots = 1
+script = "ZAIATK-CY"
+max = 1
+difficulty = "111"
+weight = 80
+intervals = [[2, 2]]
+condition_rows = ["==2"]
+
+[[war_factory.team]]
+id = "ZAI-WF-S3"
+team_id = "ZAI-WF-S3"
+label = "苏军战车 3 档（3 座 16 单位）"
+side = 2
+units = 16
+slots = 1
+script = "ZAIATK-CY"
+max = 1
+difficulty = "111"
+weight = 100
+intervals = [[3, 3]]
+condition_rows = ["==3"]
+
+[[war_factory.team]]
+id = "ZAI-WF-S4"
+team_id = "ZAI-WF-S4"
+label = "苏军战车 4 档（>3 座 20 单位）"
+side = 2
+units = 20
+slots = 1
+script = "ZAIATK-CY"
+max = 1
+difficulty = "111"
+weight = 120
+intervals = [[4, 12]]
+condition_rows = [">3"]
+
+[[war_factory.team]]
+id = "ZAI-WF-Y1"
+team_id = "ZAI-WF-Y1"
+label = "尤里战车 1 档（1 座 8 单位）"
+side = 3
+units = 8
+slots = 1
+script = "ZAIATK-CY"
+max = 1
+difficulty = "111"
+weight = 60
+intervals = [[1, 1]]
+condition_rows = ["==1"]
+
+[[war_factory.team]]
+id = "ZAI-WF-Y2"
+team_id = "ZAI-WF-Y2"
+label = "尤里战车 2 档（2 座 12 单位）"
+side = 3
+units = 12
+slots = 1
+script = "ZAIATK-CY"
+max = 1
+difficulty = "111"
+weight = 80
+intervals = [[2, 2]]
+condition_rows = ["==2"]
+
+[[war_factory.team]]
+id = "ZAI-WF-Y3"
+team_id = "ZAI-WF-Y3"
+label = "尤里战车 3 档（3 座 16 单位）"
+side = 3
+units = 16
+slots = 1
+script = "ZAIATK-CY"
+max = 1
+difficulty = "111"
+weight = 100
+intervals = [[3, 3]]
+condition_rows = ["==3"]
+
+[[war_factory.team]]
+id = "ZAI-WF-Y4"
+team_id = "ZAI-WF-Y4"
+label = "尤里战车 4 档（>3 座 20 单位）"
+side = 3
+units = 20
+slots = 1
+script = "ZAIATK-CY"
+max = 1
+difficulty = "111"
+weight = 120
+intervals = [[4, 12]]
+condition_rows = [">3"]
+
+# ---------------------------------------------------------------------------
+# 兵营：exclusive，按 side 绑定 buildings[side-1]。
+#   1 座 -> 10 人；2 座 -> 20；>=3 座 -> 30。
+# ---------------------------------------------------------------------------
+
+[barracks]
+label = "兵营"
+mode = "exclusive"
+gate = "count"
+max_count = 12
+slot_cap = 14
+buildings = ["GAPILE", "NAHAND", "YABRCK"]
+note = "exclusive：同一座数每阵营只有一档命中，不叠加。"
+
+[[barracks.team]]
+id = "ZAI-BR-A1"
+team_id = "ZAI-BR-A1"
+label = "盟军步兵 1 档（1 座 10 人）"
+side = 1
+units = 10
+slots = 1
+script = "ZAIATK-CY"
+max = 1
+difficulty = "111"
+weight = 50
+intervals = [[1, 1]]
+condition_rows = ["==1"]
+
+[[barracks.team]]
+id = "ZAI-BR-A2"
+team_id = "ZAI-BR-A2"
+label = "盟军步兵 2 档（2 座 20 人）"
+side = 1
+units = 20
+slots = 1
+script = "ZAIATK-CY"
+max = 1
+difficulty = "111"
+weight = 70
+intervals = [[2, 2]]
+condition_rows = ["==2"]
+
+[[barracks.team]]
+id = "ZAI-BR-A3"
+team_id = "ZAI-BR-A3"
+label = "盟军步兵 3 档（>=3 座 30 人）"
+side = 1
+units = 30
+slots = 1
+script = "ZAIATK-CY"
+max = 1
+difficulty = "111"
+weight = 90
+intervals = [[3, 12]]
+condition_rows = [">=3"]
+
+[[barracks.team]]
+id = "ZAI-BR-S1"
+team_id = "ZAI-BR-S1"
+label = "苏军步兵 1 档（1 座 10 人）"
+side = 2
+units = 10
+slots = 1
+script = "ZAIATK-CY"
+max = 1
+difficulty = "111"
+weight = 50
+intervals = [[1, 1]]
+condition_rows = ["==1"]
+
+[[barracks.team]]
+id = "ZAI-BR-S2"
+team_id = "ZAI-BR-S2"
+label = "苏军步兵 2 档（2 座 20 人）"
+side = 2
+units = 20
+slots = 1
+script = "ZAIATK-CY"
+max = 1
+difficulty = "111"
+weight = 70
+intervals = [[2, 2]]
+condition_rows = ["==2"]
+
+[[barracks.team]]
+id = "ZAI-BR-S3"
+team_id = "ZAI-BR-S3"
+label = "苏军步兵 3 档（>=3 座 30 人）"
+side = 2
+units = 30
+slots = 1
+script = "ZAIATK-CY"
+max = 1
+difficulty = "111"
+weight = 90
+intervals = [[3, 12]]
+condition_rows = [">=3"]
+
+[[barracks.team]]
+id = "ZAI-BR-Y1"
+team_id = "ZAI-BR-Y1"
+label = "尤里步兵 1 档（1 座 10 人）"
+side = 3
+units = 10
+slots = 1
+script = "ZAIATK-CY"
+max = 1
+difficulty = "111"
+weight = 50
+intervals = [[1, 1]]
+condition_rows = ["==1"]
+
+[[barracks.team]]
+id = "ZAI-BR-Y2"
+team_id = "ZAI-BR-Y2"
+label = "尤里步兵 2 档（2 座 20 人）"
+side = 3
+units = 20
+slots = 1
+script = "ZAIATK-CY"
+max = 1
+difficulty = "111"
+weight = 70
+intervals = [[2, 2]]
+condition_rows = ["==2"]
+
+[[barracks.team]]
+id = "ZAI-BR-Y3"
+team_id = "ZAI-BR-Y3"
+label = "尤里步兵 3 档（>=3 座 30 人）"
+side = 3
+units = 30
+slots = 1
+script = "ZAIATK-CY"
+max = 1
+difficulty = "111"
+weight = 90
+intervals = [[3, 12]]
+condition_rows = [">=3"]
+
+# ---------------------------------------------------------------------------
+# 基洛夫：苏军 NAWEAP，exclusive；1/2/3+ 座 -> 1/2/3 架，脚本 ZAI-AIR-PWR。
+# ---------------------------------------------------------------------------
+
+[kirov]
+label = "基洛夫空艇"
+mode = "exclusive"
+gate = "count"
+max_count = 12
+slot_cap = 14
+buildings = ["NAWEAP"]
+note = "苏军重空军：1/2/3+ 座重工分别出 1/2/3 架基洛夫。"
+
+[[kirov.team]]
+id = "Kirov-1"
+team_id = "06BC359C-G"
+label = "1 架基洛夫（1 座）"
+side = 2
+units = 1
+slots = 1
+script = "ZAI-AIR-PWR"
+max = 2
+difficulty = "111"
+weight = 60
+intervals = [[1, 1]]
+condition_rows = ["==1"]
+
+[[kirov.team]]
+id = "Kirov-2"
+team_id = "0CA0380C-G"
+label = "2 架基洛夫（2 座）"
+side = 2
+units = 2
+slots = 1
+script = "ZAI-AIR-PWR"
+max = 2
+difficulty = "111"
+weight = 90
+intervals = [[2, 2]]
+condition_rows = ["==2"]
+
+[[kirov.team]]
+id = "Kirov-3"
+team_id = "06BC67BC-G"
+label = "3 架基洛夫（>=3 座）"
+side = 2
+units = 3
+slots = 1
+script = "ZAI-AIR-PWR"
+max = 2
+difficulty = "111"
+weight = 120
+intervals = [[3, 12]]
+condition_rows = [">=3"]
+
+# ---------------------------------------------------------------------------
+# 幽浮（磁电/飞碟）：尤里 YAWEAP，exclusive；1/2/3/>3 座 -> 2/4/6/8 架。
+# ---------------------------------------------------------------------------
+
+[disk]
+label = "幽浮"
+mode = "exclusive"
+gate = "count"
+max_count = 12
+slot_cap = 14
+buildings = ["YAWEAP"]
+note = "尤里重空军：1/2/3/>3 座重工分别出 2/4/6/8 架幽浮。"
+
+[[disk.team]]
+id = "Disk-1"
+team_id = "05FC019C-G"
+label = "2 架幽浮（1 座）"
+side = 3
+units = 2
+slots = 1
+script = "ZAI-AIR-PWR"
+max = 2
+difficulty = "111"
+weight = 60
+intervals = [[1, 1]]
+condition_rows = ["==1"]
+
+[[disk.team]]
+id = "Disk-2"
+team_id = "05FC7C8C-G"
+label = "4 架幽浮（2 座）"
+side = 3
+units = 4
+slots = 1
+script = "ZAI-AIR-PWR"
+max = 2
+difficulty = "111"
+weight = 90
+intervals = [[2, 2]]
+condition_rows = ["==2"]
+
+[[disk.team]]
+id = "Disk-3"
+team_id = "08B94EFC-G"
+label = "6 架幽浮（3 座）"
+side = 3
+units = 6
+slots = 1
+script = "ZAI-AIR-PWR"
+max = 2
+difficulty = "111"
+weight = 120
+intervals = [[3, 3]]
+condition_rows = ["==3"]
+
+[[disk.team]]
+id = "Disk-4"
+team_id = "0ABB14BC-G"
+label = "8 架幽浮（>3 座）"
+side = 3
+units = 8
+slots = 1
+script = "ZAI-AIR-PWR"
+max = 2
+difficulty = "111"
+weight = 140
+intervals = [[4, 12]]
+condition_rows = [">3"]
+
+# ---------------------------------------------------------------------------
+# 恐怖机器人：苏军 NAWEAP，exclusive；1/2/3/>3 座 -> 4/6/8/10 架。
+# ---------------------------------------------------------------------------
+
+[terror_drone]
+label = "恐怖机器人"
+mode = "exclusive"
+gate = "count"
+max_count = 12
+slot_cap = 14
+buildings = ["NAWEAP"]
+note = "苏军地面职能：1/2/3/>3 座重工分别出 4/6/8/10 个恐怖机器人。"
+
+[[terror_drone.team]]
+id = "Drone-1"
+team_id = "ZAI-DRONE-S1"
+label = "4 个恐怖机器人（1 座）"
+side = 2
+units = 4
+slots = 1
+script = "ZAI-FN-GROUND"
+max = 1
+difficulty = "111"
+weight = 70
+intervals = [[1, 1]]
+condition_rows = ["==1"]
+
+[[terror_drone.team]]
+id = "Drone-2"
+team_id = "ZAI-DRONE-S2"
+label = "6 个恐怖机器人（2 座）"
+side = 2
+units = 6
+slots = 1
+script = "ZAI-FN-GROUND"
+max = 1
+difficulty = "111"
+weight = 80
+intervals = [[2, 2]]
+condition_rows = ["==2"]
+
+[[terror_drone.team]]
+id = "Drone-3"
+team_id = "ZAI-DRONE-S3"
+label = "8 个恐怖机器人（3 座）"
+side = 2
+units = 8
+slots = 1
+script = "ZAI-FN-GROUND"
+max = 1
+difficulty = "111"
+weight = 90
+intervals = [[3, 3]]
+condition_rows = ["==3"]
+
+[[terror_drone.team]]
+id = "Drone-4"
+team_id = "ZAI-DRONE-S4"
+label = "10 个恐怖机器人（>3 座）"
+side = 2
+units = 10
+slots = 1
+script = "ZAI-FN-GROUND"
+max = 1
+difficulty = "111"
+weight = 100
+intervals = [[4, 12]]
+condition_rows = [">3"]
+
+# ---------------------------------------------------------------------------
+# 脑车：尤里 YAWEAP，exclusive；1/2/3/>3 座 -> 4/6/8/10 辆（结构同恐怖机器人）。
+# ---------------------------------------------------------------------------
+
+[mastermind]
+label = "脑车"
+mode = "exclusive"
+gate = "count"
+max_count = 12
+slot_cap = 14
+buildings = ["YAWEAP"]
+note = "尤里地面职能：1/2/3/>3 座重工分别出 4/6/8/10 辆脑车。"
+
+[[mastermind.team]]
+id = "Mind-1"
+team_id = "ZAI-MIND-Y1"
+label = "4 辆脑车（1 座）"
+side = 3
+units = 4
+slots = 1
+script = "ZAI-FN-GROUND"
+max = 1
+difficulty = "111"
+weight = 70
+intervals = [[1, 1]]
+condition_rows = ["==1"]
+
+[[mastermind.team]]
+id = "Mind-2"
+team_id = "ZAI-MIND-Y2"
+label = "6 辆脑车（2 座）"
+side = 3
+units = 6
+slots = 1
+script = "ZAI-FN-GROUND"
+max = 1
+difficulty = "111"
+weight = 80
+intervals = [[2, 2]]
+condition_rows = ["==2"]
+
+[[mastermind.team]]
+id = "Mind-3"
+team_id = "ZAI-MIND-Y3"
+label = "8 辆脑车（3 座）"
+side = 3
+units = 8
+slots = 1
+script = "ZAI-FN-GROUND"
+max = 1
+difficulty = "111"
+weight = 90
+intervals = [[3, 3]]
+condition_rows = ["==3"]
+
+[[mastermind.team]]
+id = "Mind-4"
+team_id = "ZAI-MIND-Y4"
+label = "10 辆脑车（>3 座）"
+side = 3
+units = 10
+slots = 1
+script = "ZAI-FN-GROUND"
+max = 1
+difficulty = "111"
+weight = 100
+intervals = [[4, 12]]
+condition_rows = [">3"]
+
+# ---------------------------------------------------------------------------
+# 职能队：condition = -1 常驻，不按建筑数分档。
+# 20 架飞机队在 [airfield]，不要在这里重复。
+# ---------------------------------------------------------------------------
+
+[functional]
+label = "职能队"
+gate = "always"
+note = "condition = -1 常驻；不按建筑数分档，--aimd 只校验 TeamType / TaskForce / Script / Max / 触发器字段。"
+
+[[functional.team]]
+id = "12 Prism"
+team_id = "0A6E452C-G"
+label = "12 光棱（拆迁）"
+side = 1
+units = 12
+slots = 1
+script = "ZAI-SIEGE-D"
+max = 1
+difficulty = "111"
+weight = 60
+
+[[functional.team]]
+id = "10 AA (Allied)"
+team_id = "05CAB5CC-G"
+label = "10 防空（盟）"
+side = 1
+units = 10
+slots = 1
+script = "ZAI-FN-UNIT"
+max = 1
+difficulty = "111"
+weight = 100
+
+[[functional.team]]
+id = "10 AA (Soviet)"
+team_id = "05C566EC-G"
+label = "10 防空（苏）"
+side = 2
+units = 10
+slots = 1
+script = "ZAI-FN-UNIT"
+max = 1
+difficulty = "111"
+weight = 100
+
+[[functional.team]]
+id = "10 AA (Yuri)"
+team_id = "05CACB7C-G"
+label = "10 防空（尤）"
+side = 3
+units = 10
+slots = 1
+script = "ZAI-FN-UNIT"
+max = 1
+difficulty = "111"
+weight = 100
+
+[[functional.team]]
+id = "10 Mirage"
+team_id = "0ACCD81C-G"
+label = "10 幻影（反单位）"
+side = 1
+units = 10
+slots = 1
+script = "ZAI-FN-UNIT"
+max = 1
+difficulty = "111"
+weight = 80
+
+[[functional.team]]
+id = "10 Chrono"
+team_id = "0CE334AC-G"
+label = "10 超时空（反基地）"
+side = 1
+units = 10
+slots = 1
+script = "ZAI-SIEGE-D"
+max = 1
+difficulty = "111"
+weight = 60
+
+[[functional.team]]
+id = "30 Rocketeer"
+team_id = "ZAI-AIR-0CA0486C-G"
+label = "30 火箭兵（反基地）"
+side = 1
+units = 30
+slots = 1
+script = "ZAIATK-CY"
+max = 1
+difficulty = "111"
+weight = 100

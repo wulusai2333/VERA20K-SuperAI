@@ -88,7 +88,7 @@ def cmd_ice(args):
     players = vm.count_waypoints(text)
     text = vm.add_triggers(
         text,
-        vm.trigger_block(players, reveal=True, iron_curtain=True, hunt=True,
+        vm.trigger_block(players, reveal=True, hunt=True,
                          newline="\r\n", hunt_prefix="02", hunt_name="AIHuntAll",
                          hunt_interval=HUNT_INTERVAL, hunt_stagger=HUNT_STAGGER,
                          hunt_per_house=HUNT_PER_HOUSE),
@@ -271,7 +271,7 @@ def cmd_ice120(args):
     text = vm.drop_sections(text, vm.TRIGGER_SECTIONS, separator="\r\n")
     text = vm.add_triggers(
         text,
-        vm.trigger_block(len(all_points), reveal=True, iron_curtain=True,
+        vm.trigger_block(len(all_points), reveal=True,
                          hunt=True, newline="\r\n",
                          hunt_interval=HUNT_INTERVAL, hunt_stagger=HUNT_STAGGER,
                          hunt_per_house=HUNT_PER_HOUSE),
@@ -662,8 +662,8 @@ def cmd_flat(args):
         vm.trigger_block(
             players,
             reveal=full,
-            iron_curtain=full,
-            iron_curtain_initial=full,
+            iron_curtain=args.iron_curtain,
+            iron_curtain_initial=args.iron_curtain,
             hunt=True,
             hunt_interval=HUNT_INTERVAL,
             hunt_stagger=HUNT_STAGGER,
@@ -716,8 +716,8 @@ def cmd_retrigger(args):
         vm.trigger_block(
             players,
             reveal=full,
-            iron_curtain=full,
-            iron_curtain_initial=full,
+            iron_curtain=args.iron_curtain,
+            iron_curtain_initial=args.iron_curtain,
             hunt=True,
             newline=newline,
             hunt_interval=HUNT_INTERVAL,
@@ -1128,7 +1128,9 @@ def main():
     flat.add_argument("--terrain-newline", choices=("lf", "crlf"), default="lf",
                       help="line ending inside [IsoMapPack5] (cosmetic only)")
     flat.add_argument("--triggers", choices=("full", "hunt"), default="full",
-                      help="full = reveal + iron curtain + hunt; hunt = All to Hunt only")
+                      help="full = reveal + hunt (no Iron Curtain); hunt = All to Hunt only")
+    flat.add_argument("--iron-curtain", action="store_true",
+                      help="legacy: also add the permanent Iron Curtain at waypoint 0")
     flat.add_argument("--move-player-corner", action="store_true",
                       help="move waypoint 0 below the playfield (spectator slot)")
     flat.add_argument("--player-inside", type=int, metavar="N", default=0,
@@ -1166,7 +1168,9 @@ def main():
     retrigger.add_argument("--players", type=int, default=0,
                            help="start slots (default: read from [Waypoints])")
     retrigger.add_argument("--triggers", choices=("full", "hunt"), default="full",
-                           help="full = reveal + iron curtain + hunt; hunt = All to Hunt only")
+                           help="full = reveal + hunt (no Iron Curtain); hunt = All to Hunt only")
+    retrigger.add_argument("--iron-curtain", action="store_true",
+                           help="legacy: also add the permanent Iron Curtain at waypoint 0")
     retrigger.set_defaults(func=cmd_retrigger)
 
     uniform = sub.add_parser("uniform", help="rewrite terrain only")

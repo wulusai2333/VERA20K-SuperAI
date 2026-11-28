@@ -38,6 +38,43 @@ BUILD_COUNTS = {
     "GAAIRC": 2, "AMRADR": 2,
 }
 
+#: VERA20K reads AIBuildCounts as Hard,Normal,Easy -- NOT Easy,Normal,Hard.
+#: Hard plans three airfields (3 x 4 = 12 pads), which is exactly what the
+#: 4-plane airport team plus the 8-plane airport team need; Normal/Easy plan
+#: two (8 pads) and only run the 4-plane team.
+BUILD_COUNT_TRIPLES = {
+    "GAAIRC": (3, 2, 2),
+    "AMRADR": (3, 2, 2),
+}
+
+
+def building_positions(rules_text: str) -> dict[str, int]:
+    """Map [BuildingTypes] ids to their 0-based dense positions.
+
+    The engine's 46 action takes the dense position, not the INI list number;
+    this is what keeps GACNST=2 / NACNST=25 / YACNST=300 in the generated aimd.
+    Duplicate ids (retail has a second NAPSYA) take only their first slot, which
+    is why YACNST is 300 and not the raw list position 301.
+    """
+    positions: dict[str, int] = {}
+    in_section = False
+    pos = 0
+    for line in rules_text.splitlines():
+        if line.startswith("[BuildingTypes]"):
+            in_section = True
+            continue
+        if in_section and line.startswith("["):
+            break
+        if not in_section:
+            continue
+        match = re.match(r"^\s*(\d+)\s*=\s*([A-Za-z0-9_]+)", line)
+        if match:
+            name = match.group(2)
+            if name not in positions:
+                positions[name] = pos
+                pos += 1
+    return positions
+
 
 class Rules:
     def __init__(self, text: str):
@@ -106,8 +143,76 @@ class Rules:
                 out.append(m.group(1).strip())
         return out
 
+    def append_registry(self, name: str, value: str) -> str:
+        """Append one row after the last numeric row of a registry section.
+
+        Only ``check_retail``'s append-only rule allows a new row; appending
+        keeps every retail dense index (action 46's building indices) intact.
+        """
+        s, e = self.bounds(name)
+        numbers = [
+            int(m.group(1))
+            for m in (re.match(r"^\s*(\d+)\s*=", line) for line in self.lines[s:e])
+            if m
+        ]
+        if not numbers:
+            raise SystemExit("[%s] has no numeric rows" % name)
+        key = str(max(numbers) + 1)
+        insert_at = e
+        for i in range(s, e):
+            if re.match(r"^\s*\d+\s*=", self.lines[i]):
+                insert_at = i + 1
+        self.lines.insert(insert_at, "%s=%s\r\n" % (key, value))
+        self.reindex()
+        return key
+
+    def append_section(self, name: str, body: str) -> None:
+        """Append a whole new section after the current end of the file."""
+        if self.text().endswith("\n"):
+            self.lines.append("\r\n")
+        self.lines.append("[%s]\r\n" % name)
+        for line in body.splitlines():
+            if line.strip():
+                self.lines.append(line.rstrip("\r\n") + "\r\n")
+        self.reindex()
+
     def text(self) -> str:
         return "".join(self.lines)
+
+
+#: The spectator's survival anchor.  A dedicated type (not `[GALITE]`) so a
+#: retail map's light posts keep their stock behaviour.  `PlaceAnywhere` lets a
+#: map seed it outside the playfield (action-46 cannot see it: it is not in any
+#: AI 46 list, and the quarry scans refuse an out-of-playfield candidate).
+KEEPALIVE_SECTION = """\
+Name=Observer Satellite
+Image=GASPST
+BuildCat=Combat
+Prerequisite=
+Strength=10000
+Radar=yes
+SpySat=yes
+Armor=steel
+TechLevel=-1
+Adjacent=2
+Sight=2
+Owner=British,French,Germans,Americans,Alliance,Russians,Confederation,Africans,Arabs,YuriCountry
+AIBasePlanningSide=0
+Cost=1
+Points=0
+Power=0
+Powered=false
+Capturable=no
+Crewed=no
+ThreatPosed=0
+AIBuildThis=no
+Foundation=1x1
+LegalTarget=no
+BaseNormal=yes
+Insignificant=no
+KeepAlive=yes
+Unsellable=yes
+Immune=yes"""
 
 
 def edit_rules(retail_text: str, profile: str, base_target: int, sw_copies: int) -> tuple[str, dict]:
@@ -117,7 +222,7 @@ def edit_rules(retail_text: str, profile: str, base_target: int, sw_copies: int)
     r.set(general, "BuildSpeed", ".025")
     r.set(general, "MultiplayerAICM", "100000,100000,100000")
     r.set(general, "TeamDelays", "180,270,360")
-    r.set(general, "TotalAITeamCap", "12,12,12")
+    r.set(general, "TotalAITeamCap", "14,14,14")
     r.set(general, "DissolveUnfilledTeamDelay", "2400")
     r.set(general, "UseMinDefenseRule", "no")
     r.set(general, "MinimumAIDefensiveTeams", "0,0,0")
@@ -179,7 +284,8 @@ def edit_rules(retail_text: str, profile: str, base_target: int, sw_copies: int)
         r.set(refn, "ProduceCashDelay", "60")
 
     for name, count in BUILD_COUNTS.items():
-        r.set(name, "AIBuildCounts", "%d,%d,%d" % (count, count, count))
+        triple = BUILD_COUNT_TRIPLES.get(name, (count, count, count))
+        r.set(name, "AIBuildCounts", "%d,%d,%d" % triple)
 
     for name in SW_SECTIONS:
         mode, constraints, preference = SW_MODE[name]
@@ -220,6 +326,14 @@ def edit_rules(retail_text: str, profile: str, base_target: int, sw_copies: int)
         if actual != expected:
             raise SystemExit("[BuildingTypes] dense index %s=%r, expected %d" % (name, actual, expected))
 
+    # The spectator's survival anchor: a dedicated type so retail maps' light
+    # posts keep their stock behaviour.  Appending the row leaves every retail
+    # dense index (and action 46's arguments) untouched.
+    keepalive_key = r.append_registry("BuildingTypes", "ZAIKEEP")
+    for needle in ("Power=0", "Powered=false", "Radar=yes", "SpySat=yes", "Sight=2"):
+        assert needle in KEEPALIVE_SECTION, "ZAIKEEP lost %s" % needle
+    r.append_section("ZAIKEEP", KEEPALIVE_SECTION)
+
     for yard in YARDS + MCVS:
         if r.get(yard, "BuildLimit") is not None:
             raise SystemExit("%s still has BuildLimit (AI ignores it; remove for players too)" % yard)
@@ -253,6 +367,20 @@ def edit_rules(retail_text: str, profile: str, base_target: int, sw_copies: int)
             raise SystemExit("%s GuardRange != 30 (retail aircraft value changed)" % aircraft)
     if r.get("JUMPJET", "GuardRange") is not None:
         raise SystemExit("JUMPJET must stay without GuardRange (retail has none)")
+    # VERA20K indexes every per-house-difficulty value as Hard,Normal,Easy.
+    # TotalAITeamCap is the concurrent-team ceiling per house, so 14 is the
+    # Hard plan's peak; Normal/Easy never reach it but read the same detail.
+    if r.get(general, "TotalAITeamCap") != "14,14,14":
+        raise SystemExit("TotalAITeamCap != 14,14,14 (engine order is Hard,Normal,Easy)")
+    # One house builds one airfield type (GAAIRC or AMRADR, 4 pads each).  Hard
+    # must plan three (12 pads) because the aimd fields a 4-plane plus an
+    # 8-plane airport team there; two airfields would crash four aircraft.
+    for airfield in ("GAAIRC", "AMRADR"):
+        if r.get(airfield, "AIBuildCounts") != "3,2,2":
+            raise SystemExit(
+                "%s AIBuildCounts != 3,2,2 (order is Hard,Normal,Easy; Hard 3 "
+                "airfields = 12 pads, enough for the 4-plane + 8-plane teams)"
+                % airfield)
 
     stats = {
         "profile": profile,
@@ -262,7 +390,10 @@ def edit_rules(retail_text: str, profile: str, base_target: int, sw_copies: int)
         "yards_ai_build_this": "yes",
         "air_restrict_replace_time": 15,
         "buildingtypes_dense": {"GACNST": 2, "NACNST": 25, "YACNST": 300},
+        "keepalive_building": {"row": keepalive_key, "type": "ZAIKEEP"},
         "aibuildcounts": BUILD_COUNTS,
+        "total_ai_team_cap": "14,14,14",
+        "aibuildcount_triples": BUILD_COUNT_TRIPLES,
     }
     return r.text(), stats
 
@@ -321,9 +452,9 @@ def main() -> int:
     rules_lines = rules_text.splitlines(keepends=True)
     air = ai.classify_units(rules_lines)
     ai.set_rules_air(air)
-    # One house builds one airfield type (`GAAIRC` or `AMRADR`), 4 pads each;
-    # the mass-skirmish air teams must stay inside that capacity.
-    ai.set_air_pads(4 * max(BUILD_COUNTS["GAAIRC"], BUILD_COUNTS["AMRADR"]))
+    ai.set_building_positions(building_positions(rules_text))
+    # Hard's three airfields give 12 pads; Normal/Easy keep two (8 pads).
+    ai.set_air_pads(12)
     aimd_text, aimd_stats, log = ai.build_aimd(retail_aimd, base_target)
 
     out = args.out
