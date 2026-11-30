@@ -35,16 +35,37 @@ MCVS = ("AMCV", "SMCV", "PCV")
 BUILD_COUNTS = {
     "GAPILE": 2, "NAHAND": 2, "YABRCK": 2,
     "GAWEAP": 3, "NAWEAP": 3, "YAWEAP": 3,
-    "GAAIRC": 2, "AMRADR": 2,
+    "GAAIRC": 7, "AMRADR": 7,
 }
 
 #: VERA20K reads AIBuildCounts as Hard,Normal,Easy -- NOT Easy,Normal,Hard.
-#: Hard plans three airfields (3 x 4 = 12 pads), which is exactly what the
-#: 4-plane airport team plus the 8-plane airport team need; Normal/Easy plan
-#: two (8 pads) and only run the 4-plane team.
+#: Hard 7 airfields = 28 pads;  Normal/Easy 2 airfields = 8 pads, and the
+#: air-force ladder has no team at five airfields or more, so a Normal/Easy
+#: house never needs the extra pads.
 BUILD_COUNT_TRIPLES = {
-    "GAAIRC": (3, 2, 2),
-    "AMRADR": (3, 2, 2),
+    "GAAIRC": (7, 2, 2),
+    "AMRADR": (7, 2, 2),
+}
+
+#: Korea's extra airfield type.  AIBuildCounts is per building TYPE and per
+#: difficulty with no country dimension, so "7 for everyone, 10 for Korea" needs
+#: a second type rather than more copies of [GAAIRC] -- which also carries
+#: ForbiddenHouses=Americans.  [AMRADR] is retail's own precedent: the same art
+#: registering the same four pads, distinguished only by RequiredHouses.
+KOREAN_AIRFIELD = "ZAIKRAIRC"
+KOREAN_AIRFIELD_COUNT = (3, 1, 1)
+
+#: Dock list every airport-bound aircraft needs.  An AircraftType airfield whose
+#: type is missing here is not a landing pad: the plane crashes on its first
+#: sortie, and AIBuildCounts=3 for Korea would buy pads nobody can use.
+AIRFIELD_DOCKS = "GAAIRC,AMRADR,ZAIKRAIRC"
+
+#: Airfields a house plans per difficulty (Hard,Normal,Easy) -- the plan the
+#: generated rulesmd actually ships; reported in the build report.
+AIRFIELD_PLAN = {
+    "GAAIRC": (7, 2, 2),
+    "AMRADR": (7, 2, 2),
+    KOREAN_AIRFIELD: KOREAN_AIRFIELD_COUNT,
 }
 
 
@@ -180,6 +201,38 @@ class Rules:
         return "".join(self.lines)
 
 
+def korean_airfield_body(r: Rules) -> str:
+    """Derive Korea's [ZAIKRAIRC] section from the retail [AMRADR] section.
+
+    Copying the proven second-airfield type key for key avoids re-listing the
+    ~30 retail fields by hand, while three lines are deliberately different:
+
+    * ``RequiredHouses=Alliance`` is the AI gate that keeps the clone off every
+      other country (the same hook retail uses for BEAG / SNIPE / DESO);
+    * ``Name=`` names it as Korea's command post instead of the American one;
+    * ``SuperWeapon=AmericanParaDropSpecial`` is dropped -- inheriting it would
+      hand Korea a free American paradrop.
+
+    ``AIBuildCounts=`` is re-pinned last to the Korea triple, so a changed retail
+    ``[AMRADR]`` count can never leak into the clone.
+    """
+    start, end = r.bounds("AMRADR")
+    body = []
+    for line in r.lines[start:end]:
+        key = line.split("=", 1)[0].strip().lower()
+        if key in ("superweapon", "aibuildcounts"):
+            continue
+        if key == "requiredhouses":
+            body.append("RequiredHouses=Alliance\r\n")
+            continue
+        if key == "name":
+            body.append("Name=Allied Korean Airforce Command Headquarters\r\n")
+            continue
+        body.append(line)
+    body.append("AIBuildCounts=%d,%d,%d\r\n" % KOREAN_AIRFIELD_COUNT)
+    return "".join(body)
+
+
 #: The spectator's survival anchor.  A dedicated type (not `[GALITE]`) so a
 #: retail map's light posts keep their stock behaviour.  `PlaceAnywhere` lets a
 #: map seed it outside the playfield (action-46 cannot see it: it is not in any
@@ -215,7 +268,9 @@ Unsellable=yes
 Immune=yes"""
 
 
-def edit_rules(retail_text: str, profile: str, max_bases: int, sw_copies: int) -> tuple[str, dict]:
+def edit_rules(
+    retail_text: str, profile: str, max_bases: int, sw_copies: int, lightning_concurrency: int
+) -> tuple[str, dict]:
     r = Rules(retail_text)
     general = "General"
 
@@ -244,6 +299,14 @@ def edit_rules(retail_text: str, profile: str, max_bases: int, sw_copies: int) -
     # far target and flying past the fight.  Retail has no such key, so a rules
     # file that omits it behaves exactly like the official rules.
     r.insert_after_key(general, "AIMassTeamPhase", "AIAircraftLocalThreat", "yes")
+    # VERA extension: the retail game keeps one Lightning Storm at a time
+    # (LightningStorm::HasDeferment refuses a second launch while one rages or
+    # counts down). The cap defaults to 1 in the engine, so a mass game shows a
+    # serial storm; 20 lets each charged Weather Control Device strike at once.
+    # A retail build ignores the key (docs/lightning-storm-concurrency.md).
+    r.insert_after_key(
+        general, "AIAircraftLocalThreat", "LightningStormMaxConcurrent", str(lightning_concurrency)
+    )
     r.set(general, "TargetDistanceCoefficientDefault", "-0.4")
     r.set(general, "AlliedBaseDefenseCounts", "10,10,10")
     r.set(general, "SovietBaseDefenseCounts", "10,10,10")
@@ -312,9 +375,34 @@ def edit_rules(retail_text: str, profile: str, max_bases: int, sw_copies: int) -
         if name == "GACSPH":
             r.set(name, "SW.AIRequiresTarget", "units")
 
-    # Assert the rules package, then compute the dense BuildingTypes index
-    # used by action 46.  Retail has a duplicate NAPSYA, so YACNST is 300,
-    # not the raw list position 301.
+    # The spectator's survival anchor: a dedicated type so retail maps' light
+    # posts keep their stock behaviour.  Appending the row leaves every retail
+    # dense index (and action 46's arguments) untouched.
+    keepalive_key = r.append_registry("BuildingTypes", "ZAIKEEP")
+    for needle in ("Power=0", "Powered=false", "Radar=yes", "SpySat=yes", "Sight=2"):
+        assert needle in KEEPALIVE_SECTION, "ZAIKEEP lost %s" % needle
+    r.append_section("ZAIKEEP", KEEPALIVE_SECTION)
+
+    # Korea's third airfield, cloned from retail [AMRADR] (the proven second
+    # airfield type).  Must be appended AFTER ZAIKEEP: ZAIKEEP keeps registry row
+    # 407 (docs/build.md; the maps name ZAIKEEP in their [Structures] rows), the
+    # clone takes 408, and no retail row or dense index moves.
+    r.append_section(KOREAN_AIRFIELD, korean_airfield_body(r))
+    korean_key = r.append_registry("BuildingTypes", KOREAN_AIRFIELD)
+    # Both airport-bound aircraft must list Korea's airfield, otherwise its pads
+    # are invisible to the landing check and the planes crash on the first sortie.
+    for aircraft in ("ORCA", "BEAG"):
+        r.set(aircraft, "Dock", AIRFIELD_DOCKS)
+    if (keepalive_key, korean_key) != ("407", "408"):
+        raise SystemExit(
+            "[BuildingTypes] appended rows moved: ZAIKEEP=%s (want 407), %s=%s "
+            "(want 408); retail's highest key changed"
+            % (keepalive_key, KOREAN_AIRFIELD, korean_key))
+
+    # Assert the rules package, then compute the dense BuildingTypes index used by
+    # action 46.  Retail has a duplicate NAPSYA, so YACNST is 300, not the raw
+    # list position 301; the two appended rows land after every retail row, so no
+    # retail dense index moves and they take the next two.
     building_ids = r.registry("BuildingTypes")
     seen = set()
     dense = []
@@ -324,18 +412,11 @@ def edit_rules(retail_text: str, profile: str, max_bases: int, sw_copies: int) -
             continue
         seen.add(key)
         dense.append(key)
-    for name, expected in (("GACNST", 2), ("NACNST", 25), ("YACNST", 300)):
+    for name, expected in (("GACNST", 2), ("NACNST", 25), ("YACNST", 300),
+                           ("ZAIKEEP", 402), (KOREAN_AIRFIELD, 403)):
         actual = dense.index(name) if name in dense else None
         if actual != expected:
             raise SystemExit("[BuildingTypes] dense index %s=%r, expected %d" % (name, actual, expected))
-
-    # The spectator's survival anchor: a dedicated type so retail maps' light
-    # posts keep their stock behaviour.  Appending the row leaves every retail
-    # dense index (and action 46's arguments) untouched.
-    keepalive_key = r.append_registry("BuildingTypes", "ZAIKEEP")
-    for needle in ("Power=0", "Powered=false", "Radar=yes", "SpySat=yes", "Sight=2"):
-        assert needle in KEEPALIVE_SECTION, "ZAIKEEP lost %s" % needle
-    r.append_section("ZAIKEEP", KEEPALIVE_SECTION)
 
     for yard in YARDS + MCVS:
         if r.get(yard, "BuildLimit") is not None:
@@ -379,14 +460,39 @@ def edit_rules(retail_text: str, profile: str, max_bases: int, sw_copies: int) -
     if r.get(general, "TotalAITeamCap") != "16,16,16":
         raise SystemExit("TotalAITeamCap != 16,16,16 (engine order is Hard,Normal,Easy)")
     # One house builds one airfield type (GAAIRC or AMRADR, 4 pads each).  Hard
-    # must plan three (12 pads) because the aimd fields a 4-plane plus an
-    # 8-plane airport team there; two airfields would crash four aircraft.
+    # must plan seven (28 pads) because the aimd fields the 4/8/12/20-plane
+    # airport teams there; Normal/Easy stay at two (8 pads) as their ladder has
+    # no team at five airfields or more.
     for airfield in ("GAAIRC", "AMRADR"):
-        if r.get(airfield, "AIBuildCounts") != "3,2,2":
+        if r.get(airfield, "AIBuildCounts") != "7,2,2":
             raise SystemExit(
-                "%s AIBuildCounts != 3,2,2 (order is Hard,Normal,Easy; Hard 3 "
-                "airfields = 12 pads, enough for the 4-plane + 8-plane teams)"
-                % airfield)
+                "%s AIBuildCounts != 7,2,2 (order is Hard,Normal,Easy; Hard 7 "
+                "airfields = 28 pads)" % airfield)
+    # Korea's clone: same building and four pads as retail [AMRADR], gated to the
+    # Alliance, and it must NOT inherit the American paradrop superweapon.
+    korean_fields = {
+        "AIBuildCounts": "3,1,1",
+        "RequiredHouses": "Alliance",
+        "Image": "GAAIRC",
+        "Helipad": "yes",
+        "UnitReload": "yes",
+        "NumberOfDocks": "4",
+        "AIBuildThis": "yes",
+        "Factory": "AircraftType",
+    }
+    for key, wanted in korean_fields.items():
+        actual = r.get(KOREAN_AIRFIELD, key)
+        if actual != wanted:
+            raise SystemExit(
+                "[%s] %s=%r, expected %s (Korea 7 GAAIRC + 3 ZAIKRAIRC = 40 pads)"
+                % (KOREAN_AIRFIELD, key, actual, wanted))
+    if r.get(KOREAN_AIRFIELD, "SuperWeapon") is not None:
+        raise SystemExit("[%s] must not inherit a SuperWeapon from [AMRADR]" % KOREAN_AIRFIELD)
+    # A pad only counts when the aircraft's Dock= names its type.
+    for aircraft in ("ORCA", "BEAG"):
+        if r.get(aircraft, "Dock") != AIRFIELD_DOCKS:
+            raise SystemExit("%s Dock=%r, expected %s (Korea's airfield is a pad too)"
+                             % (aircraft, r.get(aircraft, "Dock"), AIRFIELD_DOCKS))
 
     stats = {
         "profile": profile,
@@ -397,6 +503,13 @@ def edit_rules(retail_text: str, profile: str, max_bases: int, sw_copies: int) -
         "air_restrict_replace_time": 15,
         "buildingtypes_dense": {"GACNST": 2, "NACNST": 25, "YACNST": 300},
         "keepalive_building": {"row": keepalive_key, "type": "ZAIKEEP"},
+        "airfield_plan": AIRFIELD_PLAN,
+        "korean_airfield": {
+            "type": KOREAN_AIRFIELD,
+            "aibuildcounts": "3,1,1",
+            "required_houses": "Alliance",
+            "registry_index": 408,
+        },
         "aibuildcounts": BUILD_COUNTS,
         "total_ai_team_cap": "16,16,16",
         "aibuildcount_triples": BUILD_COUNT_TRIPLES,
@@ -408,7 +521,7 @@ MOD_INI_TEMPLATE = """[Mod]
 Name=Mass Skirmish AI
 Version=0.1.0
 Author=VERA20K-SuperAI contributors
-About=Stage 1 prototype: official YR rules, 120-AI mass skirmish AI. BuildLimit was removed from construction yards, MCVs and superweapons because VERA20k's AI factory ignores it; it only constrained the human sidebar. The current throttle is AIRestrictReplaceTime=15 (1 second of lost-node replan delay, measured in-game to reduce overbuilding). AIBuildCounts remains a planning target (3 per superweapon type in Stage 1), not a hard cap. Construction yards stay AIBuildThis=yes: setting it to no empties the AI base-plan seed and makes the AI build only power/defences. The MCV expansion triggers stop firing at %(max_bases)d construction yards, so expansion is capped there; the base plan's own rebuild of a destroyed yard is not part of that cap. Attacks leave immediately and decapitate construction yards first.
+About=Stage 1 prototype: official YR rules, 120-AI mass skirmish AI. BuildLimit was removed from construction yards, MCVs and superweapons because VERA20k's AI factory ignores it; it only constrained the human sidebar. The current throttle is AIRestrictReplaceTime=15 (1 second of lost-node replan delay, measured in-game to reduce overbuilding). AIBuildCounts remains a planning target (3 per superweapon type in Stage 1), not a hard cap. Construction yards stay AIBuildThis=yes: setting it to no empties the AI base-plan seed and makes the AI build only power/defences. %(expansion)sThe base plan's own rebuild of a destroyed yard is not part of that cap. Attacks leave immediately and decapitate construction yards first.
 Terms=Tools and docs MIT; rules/maps are fan-derived, non-commercial use only.
 
 [Files]
@@ -423,8 +536,15 @@ Ares=yes
 
 
 def mod_ini(max_bases: int) -> str:
-    """The mod manifest, naming the expansion cap the aimd actually ships."""
-    return MOD_INI_TEMPLATE % {"max_bases": max_bases}
+    """The mod manifest, naming the base allowance the aimd actually ships."""
+    if max_bases <= 1:
+        expansion = ("Single base: no MCV expansion triggers ship, so a house "
+                     "keeps one construction yard and only the retail rescue "
+                     "chain rebuilds it once it is destroyed. ")
+    else:
+        expansion = ("The MCV expansion triggers stop firing at %d construction "
+                     "yards, so expansion is capped there. " % max_bases)
+    return MOD_INI_TEMPLATE % {"expansion": expansion}
 
 
 def sha256(path: str) -> str:
@@ -442,19 +562,26 @@ def main() -> int:
     parser.add_argument("--profile", choices=("stage1", "max"), default="stage1")
     parser.add_argument("--max-bases", type=int, default=None,
                         help="construction yards a house may reach; the MCV "
-                             "expansion triggers stop firing at this count "
-                             "(stage1 default 5, max profile 20)")
+                             "expansion triggers stop firing at this count and "
+                             "1 ships none at all, leaving only the retail "
+                             "rescue chain (stage1 default 1, max profile 20)")
     parser.add_argument("--base-target", type=int, default=None,
                         help="deprecated alias of --max-bases")
     parser.add_argument("--sw-copies", type=int, default=None)
+    parser.add_argument("--lightning-concurrency", type=int, default=20,
+                        help="VERA20k LightningStormMaxConcurrent=, 1..20; 1 is the "
+                             "retail one-storm game, 20 lets every charged Weather "
+                             "Control Device strike at once")
     args = parser.parse_args()
 
-    max_bases = args.max_bases or args.base_target or (5 if args.profile == "stage1" else 20)
+    max_bases = args.max_bases or args.base_target or (1 if args.profile == "stage1" else 20)
     sw_copies = args.sw_copies or (3 if args.profile == "stage1" else 20)
     if max_bases < 1 or max_bases > 20:
         raise SystemExit("--max-bases must be 1..20")
     if sw_copies < 1 or sw_copies > 20:
         raise SystemExit("--sw-copies must be 1..20 (20 per type; 2 types = ceiling 40 per faction)")
+    if args.lightning_concurrency < 1 or args.lightning_concurrency > 20:
+        raise SystemExit("--lightning-concurrency must be 1..20 (1 is the retail one-storm game)")
 
     for name in ("rulesmd.ini", "aimd.ini", "artmd.ini", "mpmodesmd.ini"):
         if not os.path.isfile(os.path.join(args.rules_dir, name)):
@@ -463,14 +590,17 @@ def main() -> int:
     os.makedirs(args.out, exist_ok=True)
     retail_rules = open(os.path.join(args.rules_dir, "rulesmd.ini"), "rb").read().decode("latin-1")
     retail_aimd = open(os.path.join(args.rules_dir, "aimd.ini"), "rb").read().decode("latin-1")
-    rules_text, rules_stats = edit_rules(retail_rules, args.profile, max_bases, sw_copies)
+    rules_text, rules_stats = edit_rules(
+        retail_rules, args.profile, max_bases, sw_copies, args.lightning_concurrency
+    )
 
     rules_lines = rules_text.splitlines(keepends=True)
     air = ai.classify_units(rules_lines)
     ai.set_rules_air(air)
     ai.set_building_positions(building_positions(rules_text))
-    # Hard's three airfields give 12 pads; Normal/Easy keep two (8 pads).
-    ai.set_air_pads(12)
+    # Hard: 7 Allied airfields = 28 pads, and Korea's 7 + 3 = 10 airfields =
+    # 40 pads; Normal/Easy keep two (8 pads).
+    ai.set_air_pads(40)
     aimd_text, aimd_stats, log = ai.build_aimd(retail_aimd, max_bases)
 
     out = args.out
@@ -486,6 +616,7 @@ def main() -> int:
     report = []
     report.append("MassSkirmish build report")
     report.append("profile=%s max_bases=%d sw_copies=%d" % (args.profile, max_bases, sw_copies))
+    report.append("lightning_concurrency=%d" % args.lightning_concurrency)
     report.append("rules_dir=%s" % args.rules_dir)
     report.append("")
     for key, value in rules_stats.items():
@@ -505,6 +636,7 @@ def main() -> int:
 
     print("MassSkirmish: %s" % out)
     print("  profile=%s max_bases=%d sw_copies=%d" % (args.profile, max_bases, sw_copies))
+    print("  lightning_concurrency=%d" % args.lightning_concurrency)
     print("  TF=%d Team=%d Script=%d Trigger=%d" % (
         aimd_stats["taskforces"], aimd_stats["teamtypes"],
         aimd_stats["scripttypes"], aimd_stats["aitriggers"]))

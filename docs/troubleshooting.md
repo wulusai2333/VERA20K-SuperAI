@@ -115,15 +115,30 @@ Failed to seed session MCV 'AMCV' for Computer1 at waypoint 0 (2,4)
 
 ### AI 中后期还是堵在基地
 
-- 确认地图带 `AIHuntAll` 触发器：
-
-```bash
-python tools/build_maps.py info --src maps/SuperAI-IceLake-1v7-NoOre.yrm
-```
-
-输出里 `triggers` 应大于 0。
-- 确认自己坐 **Start 1**，触发器只清 1 号位之后的 AI。
+- 本图包 2026-11-29 起**不再带 `AIHuntAll` 定时器**（原因见下一节「坦克碉堡」）。
+  堵基地的代价是刻意接受的：进攻改由队伍阶梯（`ZAI-WF-*` / `ZAIATK-CY` 等）持续驱动，
+  不再有每 5 分钟一次的全军出击。
 - 确认 AI 之间是 FFA（队伍关闭），否则它们会结盟、没有敌人可打。
+
+### 坦克碉堡里的盖特不开火 / 碉堡被打爆后走开
+
+**现象**：盖特（`YTNK`）进了坦克碉堡后不还击；碉堡被打爆，它一出来就朝一个方向走。
+
+**原因**：地图的 `AIHunt*` 触发器每 5 分钟按户执行 `All_To_Hunt`（动作 6）：把本户**所有在图上、
+不在 limbo** 的单位移出队伍并 `Queue_Mission(Hunt)`。碉堡 occupant 不是 limbo，也被一起送去
+`Hunt`；`Hunt` 的索敌 mask 0 **没有距离上限**，会锁定全图目标，而碉堡里不能移动——于是它
+「锁着射程外的目标干等」，不移动也不开火；碉堡没了以后，它按 `Hunt` 的目标走向那边。
+**本图包 2026-11-29 起已移除这些触发器**（`build_maps.py nohunt`，见 [map-format §5.4](map-format.md)）。
+
+**证据**（诊断构建实测，`<游戏目录>/logs/ra2.log` 的 `[TB]` 行）：一局 42 次入座全部 `Guard`、
+`target=None`；随后 39 辆分两波转成 `Hunt`，状态全是 `target=Some(远处实体) + acquired=false +
+fire_error=Range`，3 辆保持 `Guard`。两波在 frame≈4800 与 9540，正好是 5 分钟定时器的两轮。
+
+**残留的引擎路径**：AI 被打到没有工厂（last legs）时，引擎仍会调用一次 `All_To_Hunt`；那属于
+原版行为，本模组不改引擎。若再见到同样现象，先确认图是不是旧版、仍带 `AIHunt*` 的那种。
+
+**如果还想临时关掉引擎 last-legs**：规则 `[General] AIAllToHunt=no` 只关这一条路径，且会打开
+Phobos 模式；地图触发的动作 6 不受它影响。
 
 ### AI 不铺建筑 / 只造电厂
 

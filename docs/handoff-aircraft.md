@@ -29,7 +29,9 @@
   `BuildConst` 种子删掉，`build_const_order` 为空，AI 只造电厂/防御，连兵营都不造。
 - `AIRestrictReplaceTime=15`（15 fps 下 1 秒），用于缓解超额建造/重建抖动，不是硬上限。
 - AI 工厂不执行 `BuildLimit`；不要用 `BuildLimit=20/1` 当 AI 上限。
-- 当前无 `ZAIKRAIRC`，空指部只有 `GAAIRC` / `AMRADR` 两种。
+- 已有韩国专属克隆 `[ZAIKRAIRC]`（`AIBuildCounts=3,1,1`、`RequiredHouses=Alliance`、`Image=GAAIRC`、
+  `NumberOfDocks=4`；追加在 `[BuildingTypes]` 注册表末尾行 408，`ZAIKEEP` 的 407 不动），
+  `ORCA`/`BEAG` 的 `Dock` 已是 `GAAIRC,AMRADR,ZAIKRAIRC`。
 
 构建/安装/校验：
 
@@ -54,13 +56,13 @@ Trigger=182，20 支纯空队被提升，混合 TF 仅运输队 `0617909C-G`。
 | 活动 BEAG 队 | `0CB1CDEC-G`，`Max=1`，4 架 |
 | 其它 ORCA/BEAG 队 | 全部 `Max=0`（parked） |
 | 每队飞机数 | 4 |
-| 空指部 | `GAAIRC`、`AMRADR`，各 `AIBuildCounts=2` |
-| 停机位 | 2 座 × 4 = **8 pads** |
-| 当前机场型飞机 | 4 + 4 = **8 架，刚好占满 8 pads** |
-| `Dock` | `GAAIRC,AMRADR`（`ORCA`/`BEAG`）；**没有** `ZAIKRAIRC` |
+| 空指部 | `GAAIRC`、`AMRADR` Hard `AIBuildCounts=7,2,2`；韩国另有克隆 `ZAIKRAIRC` `3,1,1`（Normal/Easy 通用 2 座、韩国 2+1=3 座） |
+| 停机位 | Hard 7 座 × 4 = **28 pads**（韩国 7 + 3 = 10 座 = **40 pads**；Normal/Easy 通用 2 座 = 8 pads、韩国 3 座 = 12 pads） |
+| 当前机场型飞机 | Hard 按座数分档：7–9 座 = 8A + 20 = **28 架/28 pads**；10 座 = 8A + 12A + 20 = **40/40**；韩国只出 BEAG 4 架 |
+| `Dock` | `GAAIRC,AMRADR,ZAIKRAIRC`（`ORCA`/`BEAG`） |
 
 > **硬约束**：`ORCA`/`BEAG` 是 `AirportBound=yes` + `Ammo=1`。没有停机位就会坠毁；
-> 空指部被打掉时，8 架飞机只有 4 个 pads，剩下 4 架会进入坠毁/盘旋路径。
+> 空指部被打掉时 pads 骤减，超出剩余停机位的那部分飞机会进入坠毁/盘旋路径。
 > 不要在没有增加 pads 的情况下把更多机场队从 `Max=0` 放出来。
 
 ### 2.2 非机场型空中单位
@@ -71,6 +73,11 @@ Trigger=182，20 支纯空队被提升，混合 TF 仅运输队 `0617909C-G`。
 | `JUMPJET`（火箭兵） | 每队 10，`Max=3` | `JumpJet=yes`，步兵；不是 `AircraftTypes` |
 | `V3ROCKET` | 至少 6 | `Spawned=yes`，不是普通可生产飞机 |
 | `DISK` / `SCHP` | 至少 6 | 空中单位；`SCHP` 是 JumpJet 车辆 |
+
+> **`SCHP` 脚本约束**：`SCHP` 是 `DeployToLand=yes` 的 JumpJet 车辆，套用 54/53/47 开头的移动脚本会
+> 永久卡住（这些动作只在「到达」判定成立时收尾，而悬停的 `DeployToLand` 单位永不满足，只有
+> `BalloonHover=yes` 豁免：`VERA20K-src/src/sim/team_script_vm/actions.rs:2458-2463`，Ares bug 895814）；
+> 只能用纯 46 攻击脚本（`ZAI-HELI-WF` = `9` + 六个 `46` + `49`）。
 
 ### 2.3 数据/构建入口
 
@@ -157,11 +164,11 @@ Trigger=182，20 支纯空队被提升，混合 TF 仅运输队 `0617909C-G`。
   - `Primary=Maverick` / `Maverick2`
   - `Maverick`/`Maverick2` 都是 `Burst=1`（零售把 `Burst=2` 注释掉了）
   - `AirportBound=yes`
-  - `Dock=GAAIRC,AMRADR`
+  - `Dock=GAAIRC,AMRADR,ZAIKRAIRC`
   - `CanPassiveAquire=no`、`CanRetaliate=no`、`GuardRange=30`
 - `ZEP`：`Ammo=1`，`Primary=BlimpBomb`，`Burst=1`，`BalloonHover=yes`，无 `AirportBound`。
-- 当前机场型飞机只有 8 架；每架一次出击只有 1 发 `Maverick`（`Burst=1`），
-  打完必须回 8 个 pads 之一补给。**“看不到投弹”可能只是架次/载弹量低，不一定是武器不触发。**
+- 当前机场型飞机按座数分档：Hard 7–9 座满编 28 架、10 座 40 架（韩国只出 BEAG 4 架）；每架一次出击只有 1 发 `Maverick`（`Burst=1`），
+  打完必须回一个空闲 pad 补给。**“看不到投弹”可能只是架次/载弹量低，不一定是武器不触发。**
 - `AirstripLimit` 在当前源码中没有读取者；不要用它来增加停机位。
 - `Type=SpyPlane` 的 mission 不使用飞机武器；不要用它做“沿途投弹”的方案。
 - `Spawned=yes` 的 `V3ROCKET` 不是普通机场飞机，不要混进 ORCA/BEAG 的 A/B 测试。

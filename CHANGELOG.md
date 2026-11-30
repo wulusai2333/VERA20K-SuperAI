@@ -2,18 +2,157 @@
 
 本项目在 2026-11-22 从零迭代到 2.0，同日继续到 3.7；以下是可复现的功能节点。
 
-## Unreleased — 扩建上限提成参数：默认 5 座，达到后 MCV 扩建不再触发
+## Unreleased（2026-11-29） — 苏军武直只守家：`ZAI-HELI-WF` 退役 54/53/47 到达动作
 
-**改法**：`tools/build_mass_skirmish.py` 新增 `--max-bases N`（`--base-target` 保留为别名；
-stage1 默认 4 → **5**）。`N` 直接写进 3 条 `ZAIEXP01-03-G` 的掩码
-（前 16 字符 `%02x00000000000000`，word(4)=0 即 `<`），并进 `build-report.txt` 的 `max_bases`。
-`assert_aimd` 新增断言：3 条扩展触发器的掩码必须与 `N` 一致——长度不对的掩码会被引擎
-静默丢弃（`parse_ai_trigger_comparison` 返回 `None`），在游戏里表现为「AI 根本不扩建」。
+**背景**：苏军武直（`SCHP`）队伍只守家不出击，整条 1/2/>=3 座重工阶梯都停在脚本第 0 步。
 
-**语义**：`condition=1` 只数本户自己的建造厂类型，所以拥有数到 `N` 时掩码不成立，
-扩建永不触发。两条边角见 `docs/ai-tuning-playbook.md` §9.2：
-① 4 座时已经命中、车在路上的那次展开可能把它顶到 `N+1`，此后不再触发；
-② 工厂对「锚定厂被拆」的补建不属于这条链，不受这个上限约束（本版本刻意不动）。
+**根因**：`ZAI-HELI-WF` 以 `0=54,0`（Regroup）开头。54/53/47 都只在「到达」判定成立时收尾，
+而 `SCHP` 是 `DeployToLand=yes` 的 JumpJet：悬停时引擎 State 2 一直保留 moving 字节，动作永不完成，
+只有 `BalloonHover=` 成员被豁免 —— 引擎自己的注释 `VERA20K-src/src/sim/team_script_vm/actions.rs:2458-2463`
+（Ares bug 895814 记录的就是这个卡死）。53 对飞行单位同样实测不完成
+（`docs/handoff-aircraft.md:110-111`：整队悬停 3154 帧、零目标、零发射）。
+
+**改法**：
+
+- `tools/mass_skirmish_aimd.py`：`_heli_actions()` 改为纯 `9` + 九个 `46`（建造厂 → 战车工厂 → 兵营，
+  G/N/Y 各一）+ `49`，不再有任何 54/53/47；`46` 找不到该类建筑时立即推进
+  （`actions.rs:3200-3218`），九类打完即 `49` 结束脚本。`assert_aimd` 增加反向断言：动作码集合含
+  54/53/47 即报 problem。
+- 并存故障同轮退役：零售 `07C3092C-G`/`07C460CC-G` 两支 SChop 队被 `07C4853C-G`/`07C30A5C-G`
+  拉起，跑的是同款 54/53/47 开头的 `07C48DBC-G`/`07C3188C-G`；只删这两条 AITrigger 行
+  （`_drop_team_triggers`），TeamType/TaskForce 保留（前者还是阶梯克隆源），因此两队从此不生成。
+- 设计源同轮更新：`tools/team_ladders.toml` `[siege_chopper].note` 写明禁用 54/53/47。
+
+**验证**：门禁 PASS（构建 exit 0，`TF=176 Team=208 Script=103 Trigger=244`；
+`check_team_ladders.py --strict` 与 `--aimd … --strict` 均 error 0），产物 `[ZAI-HELI-WF]` 为
+`9,0` + 九个 `46`（建造厂 → 战车工厂 → 兵营）+ `49,0`，SHA256 `EDC116EB…8828`。**未实机**：
+出动率、转场攻击是否恢复未经实机确认；无头 probe 在 9000 帧内未采样到 `SCHP`（该图 AI 未在窗口内
+造出武直），出动行为仍需实机观察。
+地图里 `[AITriggerTypesEnable]` 仍列这两条退役 key（引擎对未知键只记诊断，无害），清理属下一次地图重建。
+
+## Unreleased — 引擎跟到 upstream/main 并合并两个 fork VERA 键
+
+**背景**：`v0.4.3` tag 不含 fork 的 `AIMassTeamPhase` / `AIAircraftLocalThreat`；切 tag 后
+`rulesmd` 里的这两个键失效，首次组队计时器退回 `TeamDelays + 175×房序`，120 人图里靠后的户
+要等约 23 分钟，表现为「只有一队电脑出兵」复发。
+
+**改动**：
+
+- 本地 `main` 快进到 `upstream/main`（`c72d16909`，0.4.4 dev），先接 `2cf01e990`（`AIMassTeamPhase`）；
+  `AIAircraftLocalThreat`（`e5153cf70`）因「距离换目标会覆盖 INI 编队目标」偏离原意，已从 main 回滚，
+  提交保留在分支 `proposal/vera-ai-keys`，修正后的 drop-only 设计见
+  [`docs/upstream-ai-aircraft-target-drop.md`](docs/upstream-ai-aircraft-target-drop.md)。
+- 回滚后重建 release（`FileVersion=0.4.4`），备份旧 exe 后替换；飞机恢复零售行为。
+
+**验证**：`aircraft_local_threat` 14 passed / 3 ignored、`ai_mass_team_phase_wraps_the_team_timer`
+passed、`target_scan` 5、`greatest_threat` 61；`check.py` 8 图 `all maps OK`。
+
+## Unreleased — 8 张地图移除 AIHunt 定时器
+
+**背景**：地图按户每 5 分钟执行一次 `All_To_Hunt`（动作 6，`300 + slot%30*2` 秒错峰）。
+实测发现它会把坦克碉堡里的盖特一起 `leave_team` + `Hunt`；碉堡 occupant 不能移动，`Hunt`
+又没有距离上限，于是锁着射程外的目标不还击，堡毁后还会朝那个目标走。
+
+**改法**：
+
+- `tools/build_maps.py`：`ice` / `ice120` / `flat` / `retrigger` 新增 `--no-hunt`；
+  `assert_hunt_triggers` 支持期望 0 条 AIHunt；另加 `nohunt` 子命令——只按 key 删 `AIHunt*`
+  及对应 Events/Actions/Tags，**不重建**四段。
+- 8 张 `.yrm` 用 `nohunt` 处理：每张保留 `RevealAll` + `ObserverAnchor`（`01000030`，动作 14
+  把 `ZAIKEEP` 转给 0 号位）与 `ZAIKEEPANCHOR`/`SpectatorAnchor` 两个 Tag；地形、出生点、
+  其余段落不动。已安装到 `<游戏目录>/Maps`（旧 Maps 备份为 `Maps.bak-…`）。
+- 注：中途曾用 `retrigger --no-hunt` 重建，误删了 `ObserverAnchor`；已从 HEAD 恢复地图并改用
+  `nohunt`，文档也写明「成品图别再跑 `retrigger`」。
+- 文档同步：`build.md`、`map-format.md`、`troubleshooting.md`、`spectator-guide.md`、
+  `ai-design.md`、`philosophy.md`、`ai-tuning-playbook.md` 改为「本图包不再带 AIHunt」。
+
+**验证**：`check.py` 8 张图 `all maps OK`；仓库与已安装 `.yrm` SHA256 一致。
+
+## Unreleased — 坦克碉堡队收槽位、关两支 YTNK 招募队；记录 All_To_Hunt 现象
+
+**改法**：
+
+- `[tank_bunker.team]` 的 `max` 10 → 4（`tools/team_ladders.toml` 与生成器 `Max` 常量、断言同步）：
+  61 成功后队伍即销毁、槽位释放，4 队占 16 槽中的 4 个，兼顾铺堡速度与其他阶梯。
+- `05CACB7C-G`（10 AA (Yuri)）与 `078F3A3C-G`（Yuri Finishers）写 `Recruiter=no`：这两支是唯一
+  兵种表含 `YTNK` 的招募队，改为工厂现造。
+- `docs/troubleshooting.md` 新增「坦克碉堡里的盖特不开火 / 碉堡被打爆后走开」。
+
+**结论**：不开火的根因是原版 `All_To_Hunt`——AI 无工厂时把碉堡 occupant 一起送去 `Hunt`，
+`Hunt` 无距离上限、锁全图目标，碉堡里不能移动。属于原版行为，引擎不改；`Recruiter=no` 只处理
+「释放后被招募队收编」，不是本条根因。
+
+**验证**：`--strict`、重建、`--aimd --strict` 全 PASS；备份/安装后 `check.py` → `all maps OK`。
+
+## Unreleased — 空指部计划数：Hard 盟军 7 座 / 韩国 10 座
+
+**背景**：空指部阶梯（[docs/ai-team-ladders.md](docs/ai-team-ladders.md)）在 7–9 座出 8A + 20 = 28 架、
+10 座出 8A + 12A + 20 = 40 架，但 Hard 只规划 **3 座**（12 pads）：`12A`/`20` 两个高层档此前常态不可达，
+只有 AI 超建到 5 座以上才会偶发。
+
+**改法**：
+
+- `BUILD_COUNT_TRIPLES`：`GAAIRC`/`AMRADR` `(3,2,2)` → **`(7,2,2)`**（Hard 7 座 = 28 pads）。
+  Normal/Easy 通用保持 2 座 = 8 pads（韩国 +1 克隆 = 3 座 = 12 pads）：它们的阶梯在 5 座以上没有任何机场队，多规划只是白花经济。
+- 新增韩国专属空指部 `[ZAIKRAIRC]`：照零售 `[AMRADR]` 克隆（`Image=GAAIRC`、`Helipad=yes`、
+  `UnitReload=yes`、`NumberOfDocks=4`、`AIBuildThis=yes`、`Factory=AircraftType`），
+  `RequiredHouses=Alliance` 锁给韩国，`AIBuildCounts=3,1,1`，**不继承** `SuperWeapon=AmericanParaDropSpecial`；
+  追加在 `[BuildingTypes]` 注册表末尾行 **408**（`ZAIKEEP` 的 407 不动，dense 位置 402/403 同样不动）。
+- `[ORCA]`/`[BEAG]` 的 `Dock` → **`GAAIRC,AMRADR,ZAIKRAIRC`**（漏了就是有停机位落不上去）。
+- 构建断言：`GAAIRC`/`AMRADR` 的 `AIBuildCounts == "7,2,2"`、`[ZAIKRAIRC]` 的字段与 `3,1,1`、
+  `[BuildingTypes]` 注册表行 407/408、`ORCA`/`BEAG` 的 `Dock` 逐字相等、`TotalAITeamCap == "16,16,16"`；
+  `build-report.txt` 新增 `airfield_plan` 与 `korean_airfield` 两行。
+- `mass_skirmish_aimd.set_air_pads(40)`：按韩国 10 座 × 4 抬每户停机位预算，供阶梯断言核对。
+
+**验证**（本轮已跑）：
+
+```powershell
+python tools/check_team_ladders.py --strict
+python tools/build_mass_skirmish.py --rules-dir "<YR 数据目录>" --out mod/MassSkirmish --profile stage1
+python tools/check_team_ladders.py --aimd mod/MassSkirmish/aimd.ini --strict
+```
+
+`--strict` 与 `--aimd … --strict` 都是 `error 0 / warn 0 / note 3`、PASS；构建 exit 0、断言全过。
+`build-report.txt`：`TF=176 / Team=208 / Script=103 / Trigger=246`、
+`aibuildcounts={'GAPILE': 2, 'NAHAND': 2, 'YABRCK': 2, 'GAWEAP': 3, 'NAWEAP': 3, 'YAWEAP': 3, 'GAAIRC': 7, 'AMRADR': 7}`、
+`aibuildcount_triples={'GAAIRC': (7, 2, 2), 'AMRADR': (7, 2, 2)}`、
+`airfield_plan={'GAAIRC': (7, 2, 2), 'AMRADR': (7, 2, 2), 'ZAIKRAIRC': (3, 1, 1)}`、
+`korean_airfield={'type': 'ZAIKRAIRC', 'aibuildcounts': '3,1,1', 'required_houses': 'Alliance', 'registry_index': 408}`。
+阶梯抽查：7 座 28/28、10 座 40/40、11–12 座 28/44–48（超建档）。
+装后无头 probe：先备份 `Mods\MassSkirmish` → `install.py --no-maps --enable` → `check.py --only-map SuperAI-IceLake-120-NoOre.yrm`，结果 `all maps OK`（120 起手位）；仓库产物与已安装副本的 `rulesmd.ini` / `aimd.ini` / `build-report.txt` SHA256 一致。
+
+**代价**：Hard 每户 7 座空指部 ≈ 7000 信用点 / 350 电力（零售单座 `Cost=1000`、`Power=-50`）；
+常态满编 28 架/户（8 + 20），10 座档 40 架/户。韩国多出的 3 座克隆**不增加飞机**：
+`[ORCA] ForbiddenHouses=Alliance` 让韩国只能出 BEAG，克隆只把 pads 抬到 40 —— 多的是停机位与基地规模。
+7 座 28/28 **没有余量**：`Ammo=1` 每架打完都要一个空 pad 补给，满编时一次回旋就占满全部停机位。
+另有一处已知代价：韩国建到 7 座 `GAAIRC` 会命中 `>=7` 的 20-ORCA 触发器却造不出 ORCA，
+该队空转占槽到 `DissolveUnfilledTeamDelay=2400` 才解散。
+
+**未实机验证**：120 AI 出动率、停机位排队、帧率/CPU 都未测；本文不写「已验证」。
+
+## Unreleased — 基地档位参数化，Stage 1 改为单基地（`--max-bases 1`）
+
+**背景**：实机日志（`logs/ra2.log` session 5）显示 AI 会滚到 10+ 座建造厂，而扩建触发器的
+掩码 `<5` 完全管不到：`choose_building` 把「下一栋造什么」写进**每户一个** `building_choice`
+（`ai_base_building.rs:603-605`），而每座建造厂都是建筑工厂；`[GlobalControls] AllowParallelAIQueues`
+缺省 on（`factory_ai.rs:369-372`），所以一个「未满足的建造厂计划节点」会被家里**每一座厂各生产一次**
+——单局 Computer11 的落成按秒聚簇成 5、7、9、12、16，单户最高 78 次。
+
+**改法**：`tools/build_mass_skirmish.py` 新增 `--max-bases N`（`--base-target` 保留为别名），
+stage1 默认 `4 → 1`：
+
+- `N = 1`：不生成 3 条 `ZAIEXP01-03-G` 扩建触发器（它们会与零售 `== 0` 救急完全重复），
+  只留零售救急 —— 每户 1 座厂，被打掉后靠基地车重建一次；`assert_aimd` 反向断言「单基地档不得出现 `ZAIEXP`」。
+- `N > 1`：仍写 3 条扩建触发器，掩码 `%02x00000000000000`（word(0)=N、word(4)=0 即 `<`），
+  并断言掩码与参数一致 —— 长度不对的掩码会被引擎静默丢弃（`parse_ai_trigger_comparison` 返回 `None`），
+  在游戏里表现为「AI 根本不扩建」。
+
+**语义与代价**：单基地档没有扩张；唯一那座厂被拆、而基地车展不开（需 4×4 空地、战车工厂与维修厂
+都在）时该户会停摆。多基地档要配合三座建造厂的 Phobos 键 `ForbidParallelAIQueues=yes`（待做），
+把「一次 unsatisfied 被 K 座厂并行生产」压成一次一座。
+
+**验证**：重建后 `mod/MassSkirmish/aimd.ini` 里 `ZAIEXP0*-G` 为 0 条（`AITriggerTypes` 249 → 246），
+`build-report.txt` 记 `profile=stage1 max_bases=1`。
 
 **验证**：重建后 `mod/MassSkirmish/aimd.ini` 的三条掩码为 `0500000000000000…`，
 `build-report.txt` 记 `profile=stage1 max_bases=5`。

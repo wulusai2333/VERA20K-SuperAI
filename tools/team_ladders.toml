@@ -343,7 +343,7 @@ gate = "count"
 max_count = 12
 slot_cap = 16
 buildings = ["NAWEAP"]
-note = "SCHP 是 JumpJet 车辆、由重工生产；1/2/>=3 座重工分别出 6/12/20 架，3 座以上固定 20 架；三档权重钉死，不因败仗衰减。"
+note = "SCHP 是 JumpJet 车辆、由重工生产；1/2/>=3 座重工分别出 6/12/20 架，3 座以上固定 20 架；三档权重钉死，不因败仗衰减；ZAI-HELI-WF 禁用 54/53/47 移动动作（DeployToLand JumpJet 的到达判定永不满足）；目标顺序：建造厂 → 战车工厂 → 兵营，与生成器同轮维护。"
 
 [[siege_chopper.team]]
 id = "ZAI-HELI-S1"
@@ -386,7 +386,7 @@ difficulty = "111"
 weight = 120
 intervals = [[3, 12]]
 condition_rows = [">=3"]
-note = "20 架对应 3+ 座重工；目标：战车工厂 -> 建造厂。"
+note = "20 架对应 3+ 座重工；目标：建造厂 -> 战车工厂 -> 兵营。"
 
 # ---------------------------------------------------------------------------
 # 兵营：exclusive，按 side 绑定 buildings[side-1]。
@@ -993,7 +993,7 @@ gate = "count"
 max_count = 12
 slot_cap = 16
 buildings = ["NATBNK"]
-note = "尤里 AI 造出坦克碉堡后派 1 辆盖特用动作 61 进驻；>=1 覆盖 1~12 座。"
+note = "尤里 AI 造出坦克碉堡后派 1 辆盖特用动作 61 进驻；>=1 覆盖 1~12 座。4 队并行（Max=4）：61 成功后队伍即销毁、槽位释放，weight 1000 拉起下一队；4 队占 16 槽中的 4 个，兼顾铺堡速度与其他阶梯。"
 
 [[tank_bunker.team]]
 id = "ZAI-TBNK-1"
@@ -1003,7 +1003,7 @@ side = 3
 units = 1
 slots = 1
 script = "ZAI-FN-TB-ENTER"
-max = 10
+max = 4
 difficulty = "111"
 weight = 1000
 intervals = [[1, 12]]

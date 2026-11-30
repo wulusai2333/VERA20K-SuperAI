@@ -84,12 +84,13 @@ python tools/check.py   --game-dir "<游戏目录>"   # 可选：无头校验模
 `mpmodesmd.ini`，由 `tools/build_mass_skirmish.py`（+ `tools/mass_skirmish_aimd.py`）生成，
 只改规则与 AI 脚本、不替换任何美术资源。
 
-`--profile stage1` 的关键参数（超武/生产建筑是**计划目标**；扩建上限是触发器侧的硬上限）：
+`--profile stage1` 的关键参数（超武/生产建筑/空指部是**计划目标**；基地档位是触发器侧的硬约束）：
 
 | 项 | stage1 值 |
 | --- | --- |
-| 扩建上限 | **5 座**（`build-report.txt` 的 `max_bases=5`；达到后扩建触发器不再命中） |
+| 基地档位 | **单基地**（`build-report.txt` 的 `max_bases=1`；不生成扩建触发器，只有 0 厂救急会重建） |
 | 超武 `AIBuildCounts` | **每类 3 座**（计划目标，不阻止 AI 继续建） |
+| 空指部 | Hard **7 座** = 28 pads（`GAAIRC`/`AMRADR` `AIBuildCounts=7,2,2`；韩国另有 `ZAIKRAIRC` 克隆 `3,1,1` → **10 座 = 40 pads**），Normal/Easy 通用 **2 座**（韩国 3 座：2 + 1 克隆；计划目标，不阻止 AI 继续建） |
 | 维修厂 | `AIBuildThis=yes`（解锁 MCV，基地被打掉才能重建） |
 | 重建节流 | `AIRestrictReplaceTime=15`（15 fps 下 1 秒，只是节流） |
 
@@ -179,8 +180,9 @@ python tools/check.py   --game-dir "<游戏目录>"   # 可选：无头校验模
   已实测失败并回退。
 - **`AIRestrictReplaceTime=15`（1 秒）只是节流，不是硬上限**：它只延迟"丢失建筑节点的重新规划"，
   不阻止 AI 工厂新建。
-- **扩建上限就是那 3 条触发器的掩码（stage1 `< 5`，max 档 `< 20`）**：拥有数到这个值后扩建不再触发。
-  但它只管触发器——工厂对被打掉的建造厂的补建不在这个上限里，本版本也不打算动它。
+- **Stage 1 是单基地档**：不生成那 3 条扩建触发器，每户只保留 1 座建造厂，被打掉后由零售的
+  「0 厂救急」基地车重建。`--max-bases N`（N>1）才会写回 `< N` 的扩建触发器；多基地档要再给
+  三座建造厂加 `ForbidParallelAIQueues=yes`，否则工厂侧会按「家里有几座厂」并行克隆。
 - **Stage 2 的实机帧率 / 观感联调尚未执行**。这是最重要的一条诚实声明：现有数据只到"单图无头
   probe 通过"与"重复构建逐字节一致"，还没有一局实机的帧率与观感结论。
 

@@ -1,6 +1,6 @@
 # 交接：AI 队伍按建筑数量分档（已落地）
 
-> 截至 2026-11-28 16:05（Asia/Shanghai）。
+> 截至 2026-11-29（Asia/Shanghai）。
 > 本文是下一会话的入口；只记录状态、决策、顺序和坑。
 > **当前没有提交、没有 push；工作树里还有未提交改动。**
 
@@ -17,7 +17,7 @@
 5. 实现：[`tools/mass_skirmish_aimd.py`](../tools/mass_skirmish_aimd.py)、[`tools/build_mass_skirmish.py`](../tools/build_mass_skirmish.py)。
 6. 深背景：[`.research_ra2_ai/2026-11-28-review-ai-siege-and-wasm.md`](../.research_ra2_ai/2026-11-28-review-ai-siege-and-wasm.md)（§3.16 是本轮实现记录）。
 
-一句话：**阶梯已经落地并安装、门禁全绿；下一步是 120 AI 实机验收（出动率、停机位、帧率/CPU），再决定要不要抬 `AIBuildCounts`。**
+一句话：**阶梯已经落地并安装、门禁全绿；本轮已把 Hard 空指部从 3 座抬到 7 座（韩国另有 `ZAIKRAIRC` 克隆 3 座 = 10 座）；下一步是 120 AI 实机验收（出动率、停机位、帧率/CPU）。**
 
 ---
 
@@ -40,11 +40,12 @@
 
 ### 当前构建
 
-- `TF=176 / Team=208 / Script=102 / Trigger=249`
+- `TF=176 / Team=208 / Script=103 / Trigger=246`（本轮只动 rulesmd 的建筑/计数与 `Dock`，aimd 触发器结构不变）
 - `build-report.txt`：
   - `pruned={'teams':9,'triggers':6,'taskforces':4,'team2_cleared':26}`
   - `reclaimed={'reclaimed_existing':7,'reclaimed_new':6}`
-  - `total_ai_team_cap='16,16,16'`、`aibuildcount_triples={'GAAIRC':(3,2,2),'AMRADR':(3,2,2)}`
+  - `total_ai_team_cap='16,16,16'`、`aibuildcount_triples={'GAAIRC': (7, 2, 2), 'AMRADR': (7, 2, 2)}`、`aibuildcounts` 里 `GAAIRC`/`AMRADR` 均为 7
+  - `airfield_plan={'GAAIRC': (7, 2, 2), 'AMRADR': (7, 2, 2), 'ZAIKRAIRC': (3, 1, 1)}`
   - `air_ladder`：1–2 座 4 架 / 3–4 座 12 架 / 5–6 座 20 架 / 7–9 座 28 架 / 10 座 40 架 / 11–12 座 28 架
 - 已安装到 `F:\Games\VERA20K\Mods\MassSkirmish`；安装后 `check.py` 在 IceLake 120 图 `all maps OK`（120 起手位）。
 - 回滚备份：
@@ -68,10 +69,14 @@ python tools/build_mass_skirmish.py ... --out mod/MassSkirmish        -> exit 0�
 - **只做 Hard**；Normal/Easy 只在无停机位风险的队上跟随（4A 仍 `111`，Kirov/幽浮 `111`；8A/12A/20 是 `001`）。
 - 队伍槽目标 **`TotalAITeamCap=16,16,16`**（已写入 rules，引擎顺序 Hard,Normal,Easy；2026-11-29 由 14 提到 16，给武直三档与间谍队留并发）。
 - 三阵营走「**同职能换单位**」，苏/尤里没有对等物的 4 类（光棱/幻影/超时空/火箭兵/机场机）**只做盟军**，用 side 过滤，不造死队。
-- 空指部（Hard **3 座 = 12 pads**，不再改）：
-  - 4A `==1..==4`、8A `>=3`、12A `==5/==6/==10`、20 `>=7`；`GAAIRC`+`AMRADR` 各一套触发（每户只建一种空指部）。
-  - 5 座以上 / 20 架单队常态不可达 —— 是「AI 超建才生效」的自适应上限，**不是死队**。
-  - Korea（BEAG）`>=1` 单条只认 `GAAIRC`，设计里标 `pads=false`（ORCA 与 BEAG 互斥，永不同时占 pad）。
+- 空指部（Hard **7 座 = 28 pads**，韩国另有 `ZAIKRAIRC` 克隆 3 座 = **10 座 = 40 pads**；Normal/Easy 通用 2 座 = 8 pads；韩国 3 座 = 12 pads）：
+  - `GAAIRC`/`AMRADR` 的 `AIBuildCounts` 三元组 `7,2,2`；克隆 `[ZAIKRAIRC]` `3,1,1`（`RequiredHouses=Alliance`、
+    `Image=GAAIRC`、`NumberOfDocks=4`，追加在 `[BuildingTypes]` 注册表末尾行 408，`ZAIKEEP` 的 407 不动）。
+  - 阶梯档位不变：4A `==1..==4`、8A `>=3`、12A `==5/==6/==10`、20 `>=7`；`GAAIRC`+`AMRADR` 各一套触发（每户只建一种空指部）。
+    所以 7–9 座 28/28、10 座 40/40 都会正常出现，11–12 座（28/44–48）才是超建档。
+  - Korea（BEAG）`>=1` 单条只认 `GAAIRC`，设计里标 `pads=false`（ORCA 与 BEAG 互斥，永不同时占 pad）；
+    克隆 3 座只增 pads、不进阶梯求和，韩国 10 座不会多出飞机；但 7 座时会命中 `>=7` 的 20-ORCA 触发器
+    却造不出 ORCA，该队空转占槽到解散 —— 已知代价。
 - 地面按精确座数分档：战车工厂 `==1/==2/==3/>3`（8/12/16/20 单位）、兵营 `==1/==2/>=3`（10/20/30）。
 - 重空军按各自生产建筑分档：Kirov（`NAWEAP`）1/2/>=3 座 → 1/2/3 架；幽浮（`YAWEAP`）1/2/3/>3 座 → 2/4/6/8 架。**每档 `Max=2`（可同时 2 队）**。
 - 反地面部队按各自生产建筑分档：恐怖机器人 `DRON`（`NAWEAP`，side 2）与脑车 `MIND`（`YAWEAP`，side 3），
@@ -88,6 +93,7 @@ python tools/build_mass_skirmish.py ... --out mod/MassSkirmish        -> exit 0�
 ### 已落地，不要回退
 
 - **P0 修复**：`BUILD_COUNT_TRIPLES` `(2,2,3)` → `(3,2,2)`（Hard=3 座 = 12 pads）；`TotalAITeamCap` 12→14→16；两条构建断言。
+  （2026-11-29 本轮已抬到 Hard 7 座 / 韩国克隆 3 座 = 10 座；上面这条保留的是 3,2,2 那轮的历史。）
 - **空指部阶梯**：4A/8A/12A(`ZAI-AIR-12ORCA`)/20(`ZAI-AIR-20ORCA`)/Korea，共 19 条 `condition=1` 触发器。
 - **地面阶梯**：`ZAI-WF-{A,S,Y}{1..4}` + `ZAI-BR-{A,S,Y}{1..3}` = 21 队 21 触发器。
 - **武直阶梯**：`ZAI-HELI-S{1,2,3}`（SCHP，side 2），1/2/>=3 座 `NAWEAP` → 6/12/20 架，`Max=1`，脚本 `ZAI-HELI-WF`；三档权重 60/90/120，钉死不衰减。
@@ -100,13 +106,13 @@ python tools/build_mass_skirmish.py ... --out mod/MassSkirmish        -> exit 0�
 
 ### 待做 / 待实测
 
-1. **120 AI 实机**：空指部 4A/8A 是否真出动、12A/20 是否从不出现（预期）、Kirov 6 架/幽浮 12 架/机器人 10 台/脑车 10 台观感、帧率与 CPU。
-2. **每户实际建筑座数**：实机确认 `AIBuildCounts` 是否真的把空指部压在 3 座（引擎是「规划目标、不查现存」，理论上可能超建）。若会超到 5 座以上，高层档就会自然激活 —— 这是设计内的。
+1. **120 AI 实机**：空指部 4A/8A/12A/20 各档是否真出动（7 座 28/28、10 座 40/40 应出现）、韩国 20-ORCA 队空转占槽的实际影响、Kirov 6 架/幽浮 12 架/机器人 10 台/脑车 10 台观感、帧率与 CPU。
+2. **每户实际建筑座数**：实机确认 `AIBuildCounts=7` 是否真的落到 7 座（引擎是「规划目标、不查现存」，理论上可能超建）。超到 11–12 座是超建档（28/44–48 pads），设计内。
 3. **权重**：空指部 500 明显高于地面 50–120，空中占比会上升；一轮观测后再调。
 4. **触发器 202→244（+21%）**：`count_teams` 每条触发扫全场队，120 户下要实测。
 5. **脑车可能凑不满编**：`MIND` `Cost=1750` 且要 `YATECH`，10 台一队很贵；若实测长期占槽不出动，把 `>3` 档降到 8 或 `Max` 降回 1。
 6. **装载/进驻**（BFRT/NABNKR/IFV）：引擎/脚本有，跨阵营要改 `Owner`；`43` 等满编会卡；FV 自杀武器。**单独一轮做**。
-7. `AIRestrictReplaceTime`、`AIBuildCounts` 是否抬升（决定高层档可不可达）。
+7. ~~`AIBuildCounts` 是否抬升~~ —— 已完成（Hard 7 座 / 韩国 10 座，2026-11-29）；剩余：120 AI 实机确认高层档真的出现、`AIRestrictReplaceTime` 是否仍需调。
 
 ### 不要动
 
@@ -133,7 +139,7 @@ python tools/build_mass_skirmish.py ... --out mod/MassSkirmish        -> exit 0�
    `python tools/install.py --game-dir F:/Games/VERA20K --mod MassSkirmish --no-maps --enable`
 6. **装完再查**（`check.py` 读的是**已安装**副本，顺序不能反）：
    `python tools/check.py --game-dir F:/Games/VERA20K --mod MassSkirmish --only-map SuperAI-IceLake-120-NoOre.yrm`
-7. 120 AI 实机：阶梯 1/2/3/5/7/10 座、槽位 14、空指部出动、Kirov/幽浮分档、帧率/崩溃。
+7. 120 AI 实机：阶梯 1/2/3/5/7/10 座、槽位 16、空指部出动、Kirov/幽浮分档、帧率/崩溃。
 8. 更新 `.research_ra2_ai` 报告与本文「当前状态」。
 
 ---

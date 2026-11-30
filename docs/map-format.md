@@ -245,9 +245,12 @@ ID=REPEAT,NAME,TRIGGER_ID
 
 所以 `4476..4482` 对应 1–7 号位的 7 个电脑。
 
-### 5.4 示例：每 60 秒按户清一次 AI 部队
+### 5.4 历史上的 AIHunt 触发器（本图包已移除）
 
-`AIHunt*` 现在是**每个电脑户一条触发器**，timer = `300 + (slot % 30) * 2` 秒，避免全图在同一帧回头。单户示例（slot 1，timer 302 秒）：
+`AIHunt*` 曾经是**每个电脑户一条触发器**，timer = `300 + (slot % 30) * 2` 秒，避免全图在同一帧回头。
+2026-11-29 起本图包不再生成它（`build_maps.py … --no-hunt`）：它会把坦克碉堡里的载具也一起
+送进 `Hunt`，碉堡因此不还击、堡毁后还会朝目标走。格式本身仍保留，供需要它的地图参考。
+单户示例（slot 1，timer 302 秒）：
 
 ```ini
 [Triggers]
@@ -266,7 +269,10 @@ ID=REPEAT,NAME,TRIGGER_ID
 间隔来自 `build_maps.py` 的 `HUNT_INTERVAL`（300 秒，与 `veramap.trigger_block` 的默认值一致），
 错峰来自 `HUNT_STAGGER=2`；1 号电脑户 302 秒、29 号 358 秒，30 号回到 300 秒。
 
-`build_maps.py` 的 `flat` / `ice` / `ice120` / `retrigger` 会把所有电脑 slot 都生成成这种单户触发器（120 人图 119 条）。
+`build_maps.py` 的 `flat` / `ice` / `ice120` / `retrigger` 默认仍会生成这种单户触发器
+（120 人图 119 条）；加 `--no-hunt` 就完全不写。已有地图只想删这类触发器时用
+`build_maps.py nohunt`：它只按 key 删 `AIHunt*` 及其 Events/Actions/Tags，不重建四段，
+`add_spectator_anchor.py` 加的 `ObserverAnchor` 会保留（`retrigger` 则会把它一起删掉）。
 
 ## 6. 生成 Flat 地图
 

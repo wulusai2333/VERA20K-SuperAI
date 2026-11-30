@@ -16,7 +16,8 @@
   连兵营都不造；已回退。平地 yard 的彻底限制需要引擎层处理，不能靠这个键。
 - 当前控制超额建造的主要手段是 **`AIRestrictReplaceTime=15`（15 fps 下 1 秒）**；
   这是实机验证过的“减少超额建造/重建抖动”的参数，不是精确的硬上限。
-- `AIBuildCounts` 仍作为**基地计划目标数**：Stage 1 为超武 `3,3,3`、生产建筑 `2/3`；
+- `AIBuildCounts` 仍作为**基地计划目标数**：Stage 1 为超武 `3,3,3`、兵营 `2` / 战车工厂 `3`、
+  空指部 Hard `7`（韩国克隆 `ZAIKRAIRC` `3`；Normal/Easy 通用 `2`（韩国 3））；
   `--profile max` 为超武 `20,20,20`。它是计划目标，不是实时拥有上限。
 - 进攻队出生即出征；脚本第一优先拆敌方建造厂；空军为主、地面为辅；
   除运输队外禁止空地混编。
@@ -60,7 +61,7 @@ python tools/check.py --game-dir F:\Games\VERA20K --mod MassSkirmish --only-map 
 | --- | --- | --- |
 | `BuildLimit` | **已移除** | 从 3 个 yards、3 个 MCV、6 个超武段删除；AI 工厂不执行，保留只限制玩家 |
 | `GACNST/NACNST/YACNST` | `AIBuildThis=yes` | 必须保留基地计划种子；设为 no 会让 AI 只造电厂/防御 |
-| 扩建上限 | Stage 1 `< 5`；max `< 20` | 3 条 5000 权重 `ZAIEXP01-03-G` 的掩码；拥有数到上限后扩建永不命中。只管触发器，工厂补建不在内 |
+| 基地档位 | Stage 1 **单基地**（不生成扩建触发器）；max `< 20` | `--max-bases N`（N>1）才写 3 条 5000 权重 `ZAIEXP01-03-G`（掩码 `< N`）；单基地档只留零售 `== 0` 救急 |
 | 6 个超武 `AIBuildCounts` | Stage 1 `3,3,3`；max `20,20,20` | 基地计划目标数，不是实时拥有上限 |
 | 维修厂 | `AIBuildThis=yes` | 解锁 MCV |
 | 防御计划 | `10,10,10` | 从零售 25/20/6 降下来 |
@@ -115,15 +116,17 @@ Name=Mass Skirmish Decap
   - `0ACDD81C-G`：3 V3ROCKET + 2 SHK + 2 HTK → 原 TF 改为纯地面，新增纯空 TF/Team；
   - `0617909C-G`：SHAD + TANY/E1/GGI → **运输队例外**，保留混编。
 - 纯空队：ZEP 每队 8、`Max=3`；JUMPJET 每队 10、`Max=3`；V3ROCKET/DISK/SCHP 至少 6。
-- 机场队按**难度分流**，一局里 4 机与 8 机共存，且每户不超过停机位：
-  - **Hard**：`ZAI-HVY-0CAC9EFC-G`（克隆 H1，`0=8,ORCA`，`Max=1`，零售脚本
-    `08A2135C-G`）→ 8 架正好填满 2 座空指部的 8 个停机位；
-  - **Normal/Easy**：原 `0CAC9EFC-G`（4×ORCA，`Max=1`，难度位 `1,1,0`）；
-  - 韩国 `0CB1CDEC-G`（4×BEAG）本轮 `Max=0` parked：Hard 已有 8 架，叠加就会超编；
-  - 其它机场队 `Max=0`。
-  - 守卫：`assert_aimd` 按难度累加“活动机场机数”，超过 `AIBuildCounts×4` 直接构建失败；
+- 机场队按**空指部座数**分档（档位表见 [ai-team-ladders.md](ai-team-ladders.md)），每户同时的机场机数不超过「座数 × 4」：
+  - Hard：7–9 座 = 8A + 20 = **28/28**；10 座 = 8A + 12A + 20 = **40/40**；1–2 座只有 4A、3–4 座 4A + 8A、5–6 座 8A + 12A；
+  - Normal/Easy：只放 4A 一档（`0CAC9EFC-G`，4×ORCA，`Max=1`，难度位 `1,1,0`）；
+  - 韩国 `0CB1CDEC-G`（4×BEAG）与 ORCA 阶梯互斥：`[ORCA] ForbiddenHouses=Alliance`，韩国只出 BEAG；
+    韩国的 `[ZAIKRAIRC]` 克隆只加 pads，不参与 `sum(size)`，所以 10 座不会多出飞机；
+  - 其它机场队 `Max=0`（parked）。
+  - 守卫：`assert_aimd` 逐档累加活动机场机数，超过「座数 × 4」直接构建失败（7 座 28/28、10 座 40/40 是上限），
     并要求 `Max=1` 的机场队里同时存在 4 机与 8 机两种编制。
-- 空指部 `AIBuildCounts=2`（`GAAIRC`、`AMRADR`）→ 每户 8 个停机位；韩国走 `GAAIRC`。
+- 空指部 Hard `AIBuildCounts=7,2,2`（`GAAIRC`、`AMRADR`）→ 每户 **7 座 = 28 pads**；韩国另有克隆
+  `[ZAIKRAIRC]`（`3,1,1`、`RequiredHouses=Alliance`、`Image=GAAIRC`、`Dock` 三值齐备）= **10 座 = 40 pads**，
+  但克隆只增停机位、不增飞机。Normal/Easy 通用保持 2 座 = 8 pads；韩国 2 + 1 克隆 = 3 座 = 12 pads。
 - **地面队翻倍**：拆分后纯地面 TaskForce 的每个条目 ×2（上限 20），
   让地面波次恢复混编时的人数规模；MCV/间谍/工程师/超武/运输队保持零售编制。
 - 机场机队**不套** `ZAIATK-CY`，保留零售脚本（`08A2135C-G` / `0CB13B4C-G`）：
@@ -192,8 +195,10 @@ Name=Mass Skirmish Decap
   不阻止 `Factory_AI` 新建；它能减轻超额建造/重建抖动，但 AI 仍可能超过 20。
 - `BuildLimit` 已移除；玩家侧边栏也不再受 20/1 的限制，可以造更多 MCV/超武。
 - `GACNST/NACNST/YACNST AIBuildThis=yes` 是基地计划种子，不能设为 no；否则 AI 只造电厂/防御。
-   `平地 yard` 仍可能出现——那条路径是工厂对被拆掉的锚定厂的补建，不是扩建触发器，
-   本版本按设计不动它；扩建触发器侧已由掩码封在 `max_bases`，拥有数到上限后不再触发。
+   `平地 yard` 仍可能出现——那条路径是工厂对被拆掉的锚定厂的补建，不是扩建触发器。
+   它也是「一次 unsatisfied 被每座厂各生产一次」的来源（`AllowParallelAIQueues` 缺省 on），
+   所以 Stage 1 走单基地档（`max_bases=1`）：厂压到 1 座，乘法失去基数，0 厂时工厂根本不能生产，
+   只剩零售 `== 0` 的基地车救急。多基地档请配合 `ForbidParallelAIQueues=yes`。
 - `AIBuildCounts` 是计划目标，不是实时上限；建筑被摧毁后仍会重建。
 - 1 秒延迟可能让被打残的 AI 恢复更慢；Stage 2 需要观察战局节奏。
 - 动作 46 的 dense index 依赖纯官方 `[BuildingTypes]`；以后加建筑必须重新断言。

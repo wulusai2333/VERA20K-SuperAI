@@ -406,6 +406,12 @@ TANKBUNKER_TF = "ZAI-FN-TF-TANKBUNKER"
 TANKBUNKER_SCRIPT = "ZAI-FN-TB-ENTER"
 TANKBUNKER_ACTIONS = (("61", "0"), ("49", "0"))
 
+#: Retail ``Recruiter=yes`` teams whose TaskForce lists YTNK.  A destroyed tank
+#: bunker releases its occupant as a teamless YTNK, and these two would add it
+#: on the next TeamScript frame and send it off with a Move.  ``Recruiter=no``
+#: makes them build their units instead of taking the freed tank.
+YTNK_RECRUITERS = ("05CACB7C-G", "078F3A3C-G")
+
 #: TaskForces whose unit list changed width; their retail name no longer fits.
 TF_RENAMES = {"ZAI-AIR-0CE4DA9C-G": "30 Rocketeers (Air)"}
 
@@ -822,20 +828,35 @@ def _act47(building: str) -> str:
 
 
 def _heli_actions() -> tuple[tuple[str, str], ...]:
-    """Regroup, gather outside the base, then factories and yards in order.
+    """Attack the yards, then the factories, then the barracks, as aircraft
+    from the start.
 
-    Each building class gets 47 (walk to the structure) then 9 (deploy) then
-    46 (attack).  VERA's 46 queues Attack over the Unload that 9 started, so
-    the chopper fights undeployed and can move on to the next class; retail's
-    own SChop scripts use the same 54/53/47/9/46 shape.
+    54, 53 and 47 are all banned here: each finishes only on an "arrived"
+    test, and a hovering ``DeployToLand=`` Siege Chopper never passes it --
+    State 2 keeps its moving byte set, so only a ``BalloonHover=`` member is
+    let off (engine comment ``VERA20K-src/src/sim/team_script_vm/
+    actions.rs:2458-2463``; Ares bug 895814 reports the stall in the game).
+    Opening on 54 therefore parked the whole ladder at home forever.  53 is
+    the same trap for aircraft: a team hovers at the gather cell for
+    thousands of frames with no target and no shot
+    (``docs/handoff-aircraft.md:110-111``).
+
+    ``9`` (deploy/unload) is followed immediately by ``46``: VERA's 46 queues
+    Attack over the Unload that 9 started, so the chopper keeps its air form,
+    shoots, and moves on to the next class.  46 finishes at once when the
+    house owns no building of that class (``actions.rs:3200-3218``: without a
+    target the action advances), so the walk always reaches ``49``, which ends
+    the script; the engine destroys the team once the script runs past its
+    end (``actions.rs:199-201``).
     """
     order = (
-        "GAWEAP", "NAWEAP", "YAWEAP",
         "GACNST", "NACNST", "YACNST",
+        "GAWEAP", "NAWEAP", "YAWEAP",
+        "GAPILE", "NAHAND", "YABRCK",
     )
-    steps: list[tuple[str, str]] = [("54", "0"), ("53", "0")]
+    steps: list[tuple[str, str]] = [("9", "0")]
     for name in order:
-        steps += [("47", _act47(name)), ("9", "0"), ("46", _act46(name))]
+        steps.append(("46", _act46(name)))
     steps.append(("49", "0"))
     return tuple(steps)
 
@@ -1473,10 +1494,17 @@ def add_mcv_expand_triggers(doc: Aimd, max_bases: int) -> int:
 
     The mask IS the whole expansion cap.  `condition=1` counts the house's own
     construction-yard type, so once a house owns max_bases yards the condition
-    cannot hold and no expansion team is ever drawn again.  Nothing else caps
-    the trigger side, and the factory side is deliberately out of scope (a
-    destroyed yard's plan node is rebuilt by the base plan, not by this chain).
+    cannot hold and no expansion team is ever drawn again.
+
+    `max_bases = 1` means "one yard is the whole allowance": an expansion row
+    would be a duplicate of the retail `== 0` rescue rows, so none is written
+    and only the rescue chain can ever rebuild a yard.  That single yard is
+    also what stops the factory-side cloning seen at 2+ yards: a base plan
+    yard node that opens up is served by every yard's building factory at once,
+    so the count multiplies with the number of yards already standing.
     """
+    if max_bases <= 1:
+        return 0
     mask = "%02x00000000000000" % max_bases + "0" * 48
     wanted = (
         ("ZAIEXP01-G", "Allied MCV - Expand", "043F29AC-G", "GACNST", "1"),
@@ -1768,8 +1796,17 @@ def add_siege_chopper_ladder(doc: Aimd, log: list[str]) -> int:
     The bracket (1/2/3) is the condition amount, never the aircraft count.
     The 3+ row uses ``>=3`` because the section's max_count is 12, so the
     single comparator cannot spill into the 1- and 2-factory tiers.
+
+    The two retail SChop teams this ladder clones (``07C3092C-G``,
+    ``07C460CC-G``) keep their TeamType and TaskForce because the clone needs
+    them, but their own trigger rows are retired: retail pulls them up with
+    ``07C4853C-G``/``07C30A5C-G`` and they run ``07C48DBC-G``/``07C3188C-G``,
+    which open on the same 54/53/47 arrival actions and park the choppers at
+    home.  Deleting only the triggers leaves the TeamTypes registered, so
+    nothing else that looks a team up by id breaks.
     """
     _add_script(doc, HELI_SCRIPT, _heli_actions())
+    dropped = _drop_team_triggers(doc, ["07C3092C-G", "07C460CC-G"])
     added = 0
     for index, (team, bracket, op, units, weight) in enumerate(HELI_TIERS, 1):
         name = "ZAI Soviet Siege Chopper T%d" % index
@@ -1779,7 +1816,8 @@ def add_siege_chopper_ladder(doc: Aimd, log: list[str]) -> int:
                            HELI_OBJECT, bracket, op, weight, HELI_SIDE,
                            GROUND_LADDER_DIFFICULTY)
         added += 1
-    log.append("siege chopper ladder: %d tiers (6/12/20 SCHP)" % added)
+    log.append("siege chopper ladder: %d tiers (6/12/20 SCHP), %d retail "
+               "trigger(s) retired" % (added, dropped))
     return added
 
 
@@ -1901,6 +1939,28 @@ def add_bunker_team(doc: Aimd, log: list[str]) -> int:
     return 1
 
 
+def disable_ytnk_recruiters(doc: Aimd, log: list[str]) -> int:
+    """Stop the two YTNK-hungry recruiters from taking a freed bunker tank.
+
+    The bunker team's ``AreTeamMembersRecruitable=no`` only covers members:
+    action 61 detaches the tank before it installs, and a destroyed bunker
+    clears the link and contacts, so from the next frame the tank is a
+    teamless candidate again.  Relying on the team-level flags alone is not
+    enough; these are the only ``Recruiter=yes`` teams whose TaskForce names
+    YTNK, so switching their own recruiter off keeps released tanks on guard
+    without touching the engine.
+    """
+    changed = 0
+    for team in YTNK_RECRUITERS:
+        if team not in doc.list_ids("TeamTypes"):
+            raise SystemExit("YTNK recruiter team %s missing" % team)
+        if (doc.get(team, "Recruiter") or "").strip().lower() != "no":
+            doc.set_value(team, "Recruiter", "no")
+            changed += 1
+    log.append("ytnk recruiters disabled: %s" % ", ".join(YTNK_RECRUITERS))
+    return changed
+
+
 def add_tank_bunker_team(doc: Aimd, log: list[str]) -> int:
     """One Yuri Gattling Tank that drives into a tank bunker (action 61).
 
@@ -1915,11 +1975,12 @@ def add_tank_bunker_team(doc: Aimd, log: list[str]) -> int:
     _add_script(doc, TANKBUNKER_SCRIPT, TANKBUNKER_ACTIONS)
     doc.set_value(TANKBUNKER_TEAM, "Name", "Yuri Gattling Tank Bunker")
     doc.set_value(TANKBUNKER_TEAM, "Script", TANKBUNKER_SCRIPT)
-    # Up to ten one-tank squads: a blocked/holding tank reserves its nearest
-    # bunker (HELLO), so the next squad skips it and picks another empty one.
-    # With Max=1 the third squad used to hold the type's only slot forever, and
-    # every later empty bunker stayed empty.
-    doc.set_value(TANKBUNKER_TEAM, "Max", "10")
+    # Four squads at once: the trigger's weight (1000) relaunches the type as
+    # soon as a squad is gone -- action 61 detaches the tank, the emptied
+    # once-full team is destroyed on the next update, and its slot frees.
+    # Four of the house's sixteen TotalAITeamCap slots keep several bunkers
+    # filling at a time; Max=10 starved every other ladder.
+    doc.set_value(TANKBUNKER_TEAM, "Max", "4")
     doc.set_value(TANKBUNKER_TEAM, "IsBaseDefense", "no")
     # Keep the one tank: the cloned retail team carries
     # AreTeamMembersRecruitable=yes, so another Yuri team could recruit the
@@ -2106,19 +2167,25 @@ def assert_aimd(doc: Aimd, air: dict[str, bool], max_bases: int) -> dict:
     # A regression to a wider mask silently raises the cap, and a wrong length
     # makes the whole trigger vanish at load (parse_ai_trigger_comparison
     # returns None), which reads in game as "the AI simply stops expanding".
-    expected_expand_mask = "%02x00000000000000" % max_bases + "0" * 48
-    for trigger in doc.triggers():
-        if not trigger["key"].upper().startswith("ZAIEXP"):
-            continue
-        tokens = trigger["tokens"]
-        if len(tokens) < 7 or tokens[6].strip().lower() != expected_expand_mask:
-            problems.append(
-                "%s mask %r, expected %s (base count < %d)"
-                % (trigger["key"], tokens[6] if len(tokens) > 6 else None,
-                   expected_expand_mask, max_bases))
     expansions = [t for t in doc.triggers() if t["key"].upper().startswith("ZAIEXP")]
-    if len(expansions) != 3:
-        problems.append("expected 3 ZAIEXP expansion triggers, found %d" % len(expansions))
+    if max_bases <= 1:
+        # One yard is the whole allowance: the retail `== 0` rescue rows own the
+        # rebuild, and an expansion row would only duplicate them.
+        if expansions:
+            problems.append(
+                "max_bases <= 1 must ship no expansion triggers, found %r"
+                % [t["key"] for t in expansions])
+    else:
+        expected_expand_mask = "%02x00000000000000" % max_bases + "0" * 48
+        for trigger in expansions:
+            tokens = trigger["tokens"]
+            if len(tokens) < 7 or tokens[6].strip().lower() != expected_expand_mask:
+                problems.append(
+                    "%s mask %r, expected %s (base count < %d)"
+                    % (trigger["key"], tokens[6] if len(tokens) > 6 else None,
+                       expected_expand_mask, max_bases))
+        if len(expansions) != 3:
+            problems.append("expected 3 ZAIEXP expansion triggers, found %d" % len(expansions))
 
     sw = [t for t in team_ids if any(a in (55, 56, 57) for a in doc.script_actions(doc.get(t, "Script", "")))]
     if len(sw) < 9:
@@ -2468,6 +2535,13 @@ def assert_aimd(doc: Aimd, air: dict[str, bool], max_bases: int) -> dict:
                            "1", obj, _bitmask(bracket, op), weight, "111")
 
     # --- Siege Chopper ladder (1/2/3+ war factories) ----------------------
+    # A DeployToLand JumpJet never passes an arrival test (actions.rs:2458-2463),
+    # so 54/53/47 in this script park the ladder at home forever.
+    arrival = {"54", "53", "47"} & {action for action, _ in _heli_actions()}
+    if arrival:
+        problems.append("%s uses arrival-gated action(s) %s; a DeployToLand "
+                        "JumpJet never completes them and the team stays home"
+                        % (HELI_SCRIPT, ", ".join(sorted(arrival))))
     _check_script_steps(problems, doc, HELI_SCRIPT, _heli_actions())
     for index, (team, bracket, op, units, weight) in enumerate(HELI_TIERS, 1):
         if team not in team_ids:
@@ -2574,8 +2648,8 @@ def assert_aimd(doc: Aimd, air: dict[str, bool], max_bases: int) -> dict:
                             % (TANKBUNKER_TEAM,
                                doc.get(TANKBUNKER_TEAM, "Script"),
                                TANKBUNKER_SCRIPT))
-        if doc.get(TANKBUNKER_TEAM, "Max") != "10":
-            problems.append("%s Max %r (want 10)"
+        if doc.get(TANKBUNKER_TEAM, "Max") != "4":
+            problems.append("%s Max %r (want 4)"
                             % (TANKBUNKER_TEAM, doc.get(TANKBUNKER_TEAM, "Max")))
         if doc.get(TANKBUNKER_TEAM, "AreTeamMembersRecruitable") != "no":
             problems.append("%s AreTeamMembersRecruitable %r (want no)"
@@ -2585,6 +2659,10 @@ def assert_aimd(doc: Aimd, air: dict[str, bool], max_bases: int) -> dict:
     _check_trigger(problems, "ZAITBNK01-G", triggers_by_key.get("ZAITBNK01-G"),
                    TANKBUNKER_TEAM, "3", "1", "NATBNK", _bitmask(1, ">="),
                    1000.0, "111")
+    for team in YTNK_RECRUITERS:
+        if team in team_ids and (doc.get(team, "Recruiter") or "").strip().lower() != "no":
+            problems.append("%s Recruiter %r (want no)"
+                            % (team, doc.get(team, "Recruiter")))
 
     normal = 0
     for trig in doc.triggers():
@@ -2639,6 +2717,7 @@ def build_aimd(retail_text: str, max_bases: int) -> tuple[str, dict, list[str]]:
     # 必须在 assign_attack_scripts 之后：否则零售脚本 06109AFC-G 会被改回 ZAIATK-CY。
     add_bunker_team(doc, log)
     add_tank_bunker_team(doc, log)
+    disable_ytnk_recruiters(doc, log)
     heli = add_siege_chopper_ladder(doc, log)
     spy = add_spy_team(doc, log)
     mcv_added = add_mcv_expand_triggers(doc, max_bases)

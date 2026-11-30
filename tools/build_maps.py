@@ -6,6 +6,7 @@ Subcommands
 ``ice``     sample 1v7 map -> spectator edition, plus a no-ore variant
 ``flat``    a generated random map -> uniform flat stage with spectator triggers
 ``retrigger`` replace an existing map's trigger block, terrain untouched
+``nohunt``  remove only the AIHunt triggers, all other rows untouched
 ``uniform`` rewrite every terrain cell to one tile / one height
 ``modes``   assert every map in a folder carries the six ``GameMode`` filters
 ``info``    print what a map contains (sizes, waypoints, terrain, triggers)
@@ -65,14 +66,17 @@ def assert_game_modes(text, where):
     return value
 
 
-def assert_hunt_triggers(text, players, where):
-    """Every computer slot must own exactly one staggered AIHunt trigger."""
+def assert_hunt_triggers(text, players, where, expected=None):
+    """Every computer slot must own exactly one staggered AIHunt trigger.
+
+    ``expected`` overrides the count; pass 0 for a pack built with ``--no-hunt``.
+    """
     body = vm.section_body(text, "Triggers") if vm.has_section(text, "Triggers") else ""
     hunt = [line for line in body.splitlines() if "AIHunt" in line]
-    expected = max(players - 1, 0)
-    if len(hunt) != expected:
+    want = max(players - 1, 0) if expected is None else expected
+    if len(hunt) != want:
         raise SystemExit("%s: %d AIHunt triggers, expected %d (one per computer)"
-                         % (where, len(hunt), expected))
+                         % (where, len(hunt), want))
     if "AIHuntAll" in body and players > 11:
         raise SystemExit("%s: AIHuntAll chunk still present; expected one per house"
                          % where)
@@ -88,7 +92,7 @@ def cmd_ice(args):
     players = vm.count_waypoints(text)
     text = vm.add_triggers(
         text,
-        vm.trigger_block(players, reveal=True, hunt=True,
+        vm.trigger_block(players, reveal=True, hunt=not args.no_hunt,
                          newline="\r\n", hunt_prefix="02", hunt_name="AIHuntAll",
                          hunt_interval=HUNT_INTERVAL, hunt_stagger=HUNT_STAGGER,
                          hunt_per_house=HUNT_PER_HOUSE),
@@ -97,7 +101,8 @@ def cmd_ice(args):
     os.makedirs(args.out, exist_ok=True)
     main_path = os.path.join(args.out, "SuperAI-IceLake-1v7.yrm")
     assert_game_modes(text, main_path)
-    assert_hunt_triggers(text, players, main_path)
+    assert_hunt_triggers(text, players, main_path,
+                         expected=0 if args.no_hunt else None)
     vm.write_text(main_path, text)
     print("written %s (%d players, %d bytes)" % (main_path, players, len(text)))
 
@@ -109,7 +114,8 @@ def cmd_ice(args):
         no_ore = vm.ensure_value(no_ore, "GameMode", GAME_MODES)
         path = os.path.join(args.out, "SuperAI-IceLake-1v7-NoOre.yrm")
         assert_game_modes(no_ore, path)
-        assert_hunt_triggers(no_ore, players, path)
+        assert_hunt_triggers(no_ore, players, path,
+                             expected=0 if args.no_hunt else None)
         vm.write_text(path, no_ore)
         print("written %s (%d bytes)" % (path, len(no_ore)))
 
@@ -272,14 +278,15 @@ def cmd_ice120(args):
     text = vm.add_triggers(
         text,
         vm.trigger_block(len(all_points), reveal=True,
-                         hunt=True, newline="\r\n",
+                         hunt=not args.no_hunt, newline="\r\n",
                          hunt_interval=HUNT_INTERVAL, hunt_stagger=HUNT_STAGGER,
                          hunt_per_house=HUNT_PER_HOUSE),
     )
 
     assert_ice120(src, text, all_points, ground, region)
     assert_game_modes(text, args.out)
-    assert_hunt_triggers(text, len(all_points), args.out)
+    assert_hunt_triggers(text, len(all_points), args.out,
+                         expected=0 if args.no_hunt else None)
     os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
     vm.write_text(args.out, text)
     print("written %s (%d starts: player %s upper-right, %d computers lower-left "
@@ -664,7 +671,7 @@ def cmd_flat(args):
             reveal=full,
             iron_curtain=args.iron_curtain,
             iron_curtain_initial=args.iron_curtain,
-            hunt=True,
+            hunt=not args.no_hunt,
             hunt_interval=HUNT_INTERVAL,
             hunt_stagger=HUNT_STAGGER,
             hunt_per_house=HUNT_PER_HOUSE,
@@ -697,7 +704,8 @@ def cmd_flat(args):
               % (args.tile, args.sub, args.height, gaps[0] if gaps else 0, closest))
 
     assert_game_modes(text, args.out)
-    assert_hunt_triggers(text, players, args.out)
+    assert_hunt_triggers(text, players, args.out,
+                         expected=0 if args.no_hunt else None)
     os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
     vm.write_text(args.out, text)
     print("written %s (%d cells, %d players, triggers=%s, %d bytes)"
@@ -718,17 +726,82 @@ def cmd_retrigger(args):
             reveal=full,
             iron_curtain=args.iron_curtain,
             iron_curtain_initial=args.iron_curtain,
-            hunt=True,
+            hunt=not args.no_hunt,
             newline=newline,
             hunt_interval=HUNT_INTERVAL,
             hunt_stagger=HUNT_STAGGER,
             hunt_per_house=HUNT_PER_HOUSE,
         ),
     )
-    assert_hunt_triggers(text, players, args.out)
+    assert_hunt_triggers(text, players, args.out,
+                         expected=0 if args.no_hunt else None)
     vm.write_text(args.out, text)
     print("written %s (%d players, triggers=%s, %d bytes)"
           % (args.out, players, args.triggers, len(text)))
+
+
+def _section_header(line: str):
+    match = re.match(r"^\s*\[([^\]]+)\]\s*$", line.rstrip("\r\n"))
+    return match.group(1) if match else None
+
+
+def strip_hunt_triggers(text: str) -> tuple[str, int]:
+    """Drop every AIHunt trigger and the rows keyed by it, keeping all other rows.
+
+    Unlike ``retrigger`` this does not rebuild the four trigger sections, so a
+    later pass such as ``add_spectator_anchor.py`` (ObserverAnchor / ZAIKEEP)
+    survives.  Only lines whose [Triggers] name contains ``AIHunt`` are
+    removed, plus their [Events]/[Actions] rows and the [Tags] rows that name
+    those trigger ids.
+    """
+    lines = text.splitlines(keepends=True)
+    hunt_keys: set[str] = set()
+    section = None
+    for line in lines:
+        header = _section_header(line)
+        if header is not None:
+            section = header
+            continue
+        if section == "Triggers" and "AIHunt" in line and "=" in line:
+            key = line.split("=", 1)[0].strip()
+            if key:
+                hunt_keys.add(key)
+    if not hunt_keys:
+        return text, 0
+    out: list[str] = []
+    section = None
+    for line in lines:
+        header = _section_header(line)
+        if header is not None:
+            section = header
+            out.append(line)
+            continue
+        drop = False
+        if section in ("Triggers", "Events", "Actions") and "=" in line:
+            drop = line.split("=", 1)[0].strip() in hunt_keys
+        elif section == "Tags" and "=" in line:
+            fields = line.split("=", 1)[1].rstrip("\r\n").split(",")
+            drop = len(fields) >= 3 and fields[2].strip() in hunt_keys
+        if not drop:
+            out.append(line)
+    return "".join(out), len(hunt_keys)
+
+
+def cmd_nohunt(args):
+    """Remove only the AIHunt triggers; every other row stays byte-identical."""
+    text = vm.read_text(args.src)
+    out = args.out or args.src
+    had_anchor = "ObserverAnchor" in text
+    stripped, count = strip_hunt_triggers(text)
+    if count == 0:
+        raise SystemExit("%s: no AIHunt triggers to remove" % out)
+    if had_anchor and "ObserverAnchor" not in stripped:
+        raise SystemExit("%s: ObserverAnchor lost; refusing" % out)
+    players = args.players or vm.count_waypoints(stripped)
+    assert_hunt_triggers(stripped, players, out, expected=0)
+    vm.write_text(out, stripped)
+    print("stripped %d AIHunt triggers from %s (%d -> %d bytes)"
+          % (count, out, len(text), len(stripped)))
 
 
 def cmd_uniform(args):
@@ -1096,6 +1169,8 @@ def main():
     ice.add_argument("--src", required=True, help="original 1v7 map")
     ice.add_argument("--out", required=True, help="output folder")
     ice.add_argument("--no-ore", action="store_true", help="skip the no-ore variant")
+    ice.add_argument("--no-hunt", action="store_true",
+                     help="omit the periodic All-to-Hunt (AIHunt) triggers")
     ice.set_defaults(func=cmd_ice)
 
     ice120 = sub.add_parser(
@@ -1111,6 +1186,8 @@ def main():
                              "as evenly as the ground allows)")
     ice120.add_argument("--name", default="Super AI Ice Lake 120 No Ore",
                         help="map display name")
+    ice120.add_argument("--no-hunt", action="store_true",
+                        help="omit the periodic All-to-Hunt (AIHunt) triggers")
     ice120.add_argument("--verbose", action="store_true")
     ice120.set_defaults(func=cmd_ice120)
 
@@ -1129,6 +1206,8 @@ def main():
                       help="line ending inside [IsoMapPack5] (cosmetic only)")
     flat.add_argument("--triggers", choices=("full", "hunt"), default="full",
                       help="full = reveal + hunt (no Iron Curtain); hunt = All to Hunt only")
+    flat.add_argument("--no-hunt", action="store_true",
+                      help="omit the periodic All-to-Hunt (AIHunt) triggers")
     flat.add_argument("--iron-curtain", action="store_true",
                       help="legacy: also add the permanent Iron Curtain at waypoint 0")
     flat.add_argument("--move-player-corner", action="store_true",
@@ -1169,9 +1248,20 @@ def main():
                            help="start slots (default: read from [Waypoints])")
     retrigger.add_argument("--triggers", choices=("full", "hunt"), default="full",
                            help="full = reveal + hunt (no Iron Curtain); hunt = All to Hunt only")
+    retrigger.add_argument("--no-hunt", action="store_true",
+                           help="omit the periodic All-to-Hunt (AIHunt) triggers")
     retrigger.add_argument("--iron-curtain", action="store_true",
                            help="legacy: also add the permanent Iron Curtain at waypoint 0")
     retrigger.set_defaults(func=cmd_retrigger)
+
+    nohunt = sub.add_parser(
+        "nohunt", help="remove only the AIHunt triggers, keeping every other row "
+                       "(the spectator anchor from add_spectator_anchor.py survives)")
+    nohunt.add_argument("--src", required=True)
+    nohunt.add_argument("--out", default="", help="output .yrm (default: rewrite --src)")
+    nohunt.add_argument("--players", type=int, default=0,
+                        help="start slots (default: read from [Waypoints])")
+    nohunt.set_defaults(func=cmd_nohunt)
 
     uniform = sub.add_parser("uniform", help="rewrite terrain only")
     uniform.add_argument("--src", required=True)

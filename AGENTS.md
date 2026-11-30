@@ -1,11 +1,11 @@
 # AGENTS.md — VERA20K-SuperAI
 
 > 面向 AI 编程/任务代理：只写「代码里一眼看不出、猜错就出事」的约定。
-> 设计细节按 §7 指针展开，不要凭印象改 AI 数据。最后更新：2026-11-28。
+> 设计细节按 §7 指针展开，不要凭印象改 AI 数据。最后更新：2026-11-29。
 
 ## 1. 项目概览
 
-- **是什么**：VERA20k（YR 开源重制引擎）的观战混战模组。默认模组是 `mod/MassSkirmish`
+- **是什么**：VERA20K（YR 开源重制引擎）的观战混战模组。默认模组是 `mod/MassSkirmish`
   （Stage 1，纯净官方 INI 由脚本生成），配 `maps/` 下 8 张 `SuperAI-*.yrm` 观战/混战图。
   只追求「多 AI 交火热闹、胶着、有翻盘」的观感，不追求胜率或微操最优；理念见 `docs/philosophy.md`。
 - **地图命名**：地图文件名与游戏内显示名都是 `Super AI …`，是历史命名，与旧的调参模组无依赖关系。
@@ -20,22 +20,23 @@
 
 ## 2. 常用命令
 
-PowerShell、仓库根执行；`F:/Games/red2` 是 YR 数据目录、`F:/Games/VERA20K` 是引擎安装目录，按本机实际路径替换。
+PowerShell、仓库根执行。引擎与零售数据都不在本仓库：引擎见 [VERA20K](https://github.com/YuriPlanet/vera20k)，
+零售数据取自原版 YR。下文占位符按本机路径替换：`<游戏目录>` = VERA20K 安装目录，`<YR 数据目录>` = 含 `rulesmd.ini` 的数据目录。
 环境：Python 3.11+（验算器只用标准库），不需要虚拟环境。
 
 - 依赖（只有重建地图才需要 `lzokay`）：`python -m pip install -r tools/requirements.txt`
 - 构建默认模组：
-  `python tools/build_mass_skirmish.py --rules-dir F:/Games/red2 --out mod/MassSkirmish --profile stage1`
+  `python tools/build_mass_skirmish.py --rules-dir "<YR 数据目录>" --out mod/MassSkirmish --profile stage1`
 - 设计门禁：`python tools/check_team_ladders.py --strict`
 - 设计 vs 产物门禁：`python tools/check_team_ladders.py --aimd mod/MassSkirmish/aimd.ini --strict`
 - 生成阶梯表（贴进文档用）：`python tools/check_team_ladders.py --markdown`
 - 安装前备份 → 安装：
-  `Copy-Item -Recurse F:/Games/VERA20K/Mods/MassSkirmish F:/Games/VERA20K/Mods/MassSkirmish.bak-<时间戳>`
-  `python tools/install.py --game-dir F:/Games/VERA20K --mod MassSkirmish --no-maps --enable`
+  `Copy-Item -Recurse "<游戏目录>/Mods/MassSkirmish" "<游戏目录>/Mods/MassSkirmish.bak-<时间戳>"`
+  `python tools/install.py --game-dir "<游戏目录>" --mod MassSkirmish --no-maps --enable`
 - 装后无头检查（读的是**已安装副本**，必须装在前面）：
-  `python tools/check.py --game-dir F:/Games/VERA20K --mod MassSkirmish --only-map SuperAI-IceLake-120-NoOre.yrm`
+  `python tools/check.py --game-dir "<游戏目录>" --mod MassSkirmish --only-map SuperAI-IceLake-120-NoOre.yrm`
 - 回滚：把备份目录覆盖回去 ——
-  `Copy-Item -Recurse -Force F:/Games/VERA20K/Mods/MassSkirmish.bak-<时间戳>/* F:/Games/VERA20K/Mods/MassSkirmish/`
+  `Copy-Item -Recurse -Force "<游戏目录>/Mods/MassSkirmish.bak-<时间戳>/*" "<游戏目录>/Mods/MassSkirmish/"`
 - 地图工具：`python tools/build_maps.py --help`、`python tools/build_maps.py info --src maps/SuperAI-Flat120.yrm`
 
 ## 3. 开发约定
@@ -76,6 +77,13 @@ PowerShell、仓库根执行；`F:/Games/red2` 是 YR 数据目录、`F:/Games/V
 - 不 `git commit` / `push` / 对外发布，除非当轮明确要求。
 - 不把旧调参模组的特性当成默认模组现状（README 已不含旧模组说明，不要写回去）。
 - 不删 `CHANGELOG.md`、`.research_ra2_ai/` 等历史记录来「清理」。
+
+### 引擎侧边界（以原版零售为基准）
+
+- 本仓库是 mod（`mod/` + `tools/`）；VERA20K 引擎是独立开源项目，引擎改动不属于本仓库交付。
+- 引擎侧**只修 Bug**（让行为回归原版零售，或修崩溃）与**观测/操作层便利**（观战视角、信息面板、快捷键），
+  不得自创或擅改数值、机制、AI 规则、索敌与碰撞。
+- 必须改底层机制才能达成目标时：**立即停止并上报冲突点**，不擅自魔改。
 
 ## 6. AI 队伍阶梯（提炼）
 

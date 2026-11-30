@@ -1,29 +1,32 @@
 MassSkirmish build report
-profile=stage1 max_bases=5 sw_copies=3
-rules_dir=F:/Games/red2
+profile=stage1 max_bases=1 sw_copies=3
+lightning_concurrency=20
+rules_dir=F:\Games\red2
 
 profile='stage1'
-max_bases=5
+max_bases=1
 sw_copies=3
 build_limit_removed=['GACNST', 'NACNST', 'YACNST', 'AMCV', 'SMCV', 'PCV', 'NAMISL', 'GAWEAT', 'YAPPET', 'YAGNTC', 'GACSPH', 'NAIRON']
 yards_ai_build_this='yes'
 air_restrict_replace_time=15
 buildingtypes_dense={'GACNST': 2, 'NACNST': 25, 'YACNST': 300}
 keepalive_building={'row': '407', 'type': 'ZAIKEEP'}
-aibuildcounts={'GAPILE': 2, 'NAHAND': 2, 'YABRCK': 2, 'GAWEAP': 3, 'NAWEAP': 3, 'YAWEAP': 3, 'GAAIRC': 2, 'AMRADR': 2}
+airfield_plan={'GAAIRC': (7, 2, 2), 'AMRADR': (7, 2, 2), 'ZAIKRAIRC': (3, 1, 1)}
+korean_airfield={'type': 'ZAIKRAIRC', 'aibuildcounts': '3,1,1', 'required_houses': 'Alliance', 'registry_index': 408}
+aibuildcounts={'GAPILE': 2, 'NAHAND': 2, 'YABRCK': 2, 'GAWEAP': 3, 'NAWEAP': 3, 'YAWEAP': 3, 'GAAIRC': 7, 'AMRADR': 7}
 total_ai_team_cap='16,16,16'
-aibuildcount_triples={'GAAIRC': (3, 2, 2), 'AMRADR': (3, 2, 2)}
+aibuildcount_triples={'GAAIRC': (7, 2, 2), 'AMRADR': (7, 2, 2)}
 
 taskforces=176
 teamtypes=208
 scripttypes=103
-aitriggers=249
+aitriggers=244
 mixed_taskforces=['0617909C-G']
 mcv_teams=3
 superweapon_teams=9
 decap_actions=[53, 46, 46, 46, 0, 0, 0, 0, 49]
-max_bases=5
-5000_triggers=12
+max_bases=1
+5000_triggers=9
 ground_scaled=100
 siege_teams=9
 v3_teams=1
@@ -48,13 +51,14 @@ log:
   battle fort team: BFRT x1, GATECH >=1, script ZAI-FN-BF-LOAD
   bunker team rebuilt: 10 E2, script 06109AFC-G, trigger ZAIBUNK01-G
   tank bunker team added: 1 YTNK, script ZAI-FN-TB-ENTER, trigger ZAITBNK01-G
-  siege chopper ladder: 3 tiers (6/12/20 SCHP)
+  ytnk recruiters disabled: 05CACB7C-G, 078F3A3C-G
+  siege chopper ladder: 3 tiers (6/12/20 SCHP), 2 retail trigger(s) retired
   spy team: 1 SPY, GATECH >=1, script ZAI-SPY-CY
-  split=2 ground=100 assigned=111 siege=9 v3=1 mcv=3 nation=10 cond4=48 always=6 counter=6
+  split=2 ground=100 assigned=111 siege=9 v3=1 mcv=0 nation=10 cond4=48 always=6 counter=6
   ladders: air=18 heavy=7 ground=21 ground_units=8 functions=9 heli=3 spy=1
 
-mod.ini bytes=1059 sha256=b0021d20709c5f4bf59f37656a7808e05680b8783e704ade94f85068f3576e39
-rulesmd.ini bytes=742667 sha256=200d8c873fdc2049c1ee3aee3c6085a4ac32f19c03265de51fbda97e7ecf9fff
-aimd.ini bytes=186054 sha256=0162f2479ac422d2216b5b1af96b009a3a2f889e0699bbaff1c199cf310bd6b8
+mod.ini bytes=1116 sha256=849d7ce505173b8c0d63102be7febf79aa08090f076f33224e1839a66d321a9f
+rulesmd.ini bytes=743752 sha256=4532ed192b89d7e7f4ab303b8794af0160cc255a5369158d818bf2c0a44f5009
+aimd.ini bytes=185052 sha256=edc116eb9e91ae44243cbc16a8f0df5c3f2c33acf344c1681fa7747bef738828
 artmd.ini bytes=336535 sha256=e1f0378394313c04ebbd5073f47785ee3e46f1b3c62d65724e8f3c310ee7ba31
 mpmodesmd.ini bytes=964 sha256=62d3b5382891ff78b2104e869be8dd0fd8cd2497292d0979774d2397347327ad

@@ -8,6 +8,15 @@ python -m pip install -r tools/requirements.txt
 
 脚本不会修改游戏本体；只有生成地图时会调用 `vera20k.exe`。
 
+> 引擎侧：本模组依赖 VERA 键 `AIMassTeamPhase=`（`[General]`，由 `tools/build_mass_skirmish.py` 写入）；
+> 另写入 `LightningStormMaxConcurrent=`（默认 20，`--lightning-concurrency` 可调；引擎侧说明见
+> VERA20K 仓库 `docs/lightning-storm-concurrency.md`）：
+> 零售/未含该特性的引擎按单风暴运行，不会报错。
+> `AIAircraftLocalThreat=` 已因覆盖 INI 编队目标回滚（修正设计见
+> [`docs/upstream-ai-aircraft-target-drop.md`](upstream-ai-aircraft-target-drop.md)）。upstream 的 `v0.4.3` tag
+> **不含**这些键；本地 `main` 目前只接 `AIMassTeamPhase`，否则 120 人图会退回
+> `TeamDelays + 175×房序`，表现为「只有最早几户出兵」。
+
 ## 1. 重建模组
 
 需要一个包含原版 `rulesmd.ini`、`artmd.ini`、`aimd.ini` 的目录
@@ -183,6 +192,7 @@ house。重复运行会替换旧 anchor 行/触发器，不会叠加。
 | --- | --- |
 | `--players` | 出生点数量；省略时从 `[Waypoints]` 读取 |
 | `--triggers full\|hunt` | `full` = 揭图 + 猎杀（默认不再加永久铁幕）；`hunt` = 只加猎杀 |
+| `--no-hunt` | 不写 `AIHunt*` 定时器（`nohunt` 子命令则用于只删已有图的这类触发器） |
 | `--iron-curtain` | 旧行为，额外加永久铁幕；默认关，观战图不需要 |
 | `--player-inside N` | 在可玩区菱形内扫出左下角、且 4×4 建造厂地基 + N 格余量放得下的格子（30/120 用 2） |
 | `--move-player-corner` | 把 0 号位移到可玩区下方 `--corner-gap` 格（老方案，需先把 MCV 开进来） |
@@ -228,26 +238,25 @@ python tools/build_maps.py uniform --src raw.yrm --out flat.yrm --tile 418 --hei
 
 ### 2.4 只补触发器
 
-已有地图要换成同一套观战触发器（地形、出生点、其余段落逐字节保留）：
+已有地图只删 `AIHunt*`、其余行逐字节保留（不重建四段，`add_spectator_anchor.py` 加的
+`ObserverAnchor` / `ZAIKEEPANCHOR` 不会被碰）：
 
 ```bash
-python tools/build_maps.py retrigger \
-  --src maps/SuperAI-Flat200.yrm --out maps/SuperAI-Flat200.yrm \
-  --players 8 --triggers full
+python tools/build_maps.py nohunt --src maps/SuperAI-Flat200.yrm
 ```
 
-`maps/` 下 7 张图都是这条命令生成的（`--players` 依次 8 / 8 / 120 / 30 / 120 / 8 / 120）：
+`maps/` 下 8 张图就是这样处理的。**别再对成品图跑 `retrigger`**：它会重建
+`[Triggers]/[Events]/[Actions]/[Tags]` 四段，把观察者锚点一起删掉。若确实要从零换触发器：
 
 ```bash
-for f in SuperAI-IceLake-1v7 SuperAI-IceLake-1v7-NoOre SuperAI-IceLake-120-NoOre \
-         SuperAI-Flat30 SuperAI-Flat120 SuperAI-Flat200 SuperAI-FlatSnow-120-Center; do
-  python tools/build_maps.py retrigger --src "maps/$f.yrm" --out "maps/$f.yrm" --triggers full
-done
+python tools/build_maps.py retrigger --src maps/X.yrm --out maps/X.yrm --triggers full --no-hunt
+python tools/add_spectator_anchor.py --all
 ```
 
-它只重写 `[Triggers]/[Events]/[Actions]/[Tags]` 四段；`AIHunt*` 的 timer 由
-`build_maps.py` 的 `HUNT_INTERVAL`（60 秒）+ 按户错峰算出，
-改间隔只需改那一个常量再逐张重跑。
+`--no-hunt` 让 `flat` / `ice` / `ice120` / `retrigger` 不写 `AIHunt*`；`nohunt` 只删它们。
+**当前图包不带 `AIHunt*` 定时器**（2026-11-29 移除：它每 5 分钟按户 `All_To_Hunt`，会把
+坦克碉堡里的盖特也一起送去 `Hunt`，碉堡因此不再还击）。需要它的图仍可省略 `--no-hunt`，
+间隔由 `HUNT_INTERVAL`（300 秒）+ 按户错峰算出。
 
 ### 2.5 模式名单：离线 Skirmish 也全列出
 
@@ -332,8 +341,8 @@ python tools/build_maps.py audit --placement --simulate-auto \
 | `SuperAI-FlatSnow-120-Center.yrm` | 逐字节一致（269061 B，SHA256 `71F050C850883EDA54C59D3041CB795D392EE6D3BD501A4001EFAD84CEA541A7`；clearance 60 + `--seat-order sample`） |
 | `SuperAI-FlatTemperate-120-Center.yrm` | 逐字节一致（353506 B，SHA256 `BD1B1AA7C7731D05E63B78CE3EF03D41DB3FAF14A29D71C68456F44B9E973F98`；160×160、clearance 45 + `--seat-order sectors --seat-rotate auto`，本图选到移位 15） |
 
-> v3.13.5 的地图带 20 秒 AIHunt；当前仓库是 **5 分钟、按户错峰**
-> （`300 + (slot % 30) * 2` 秒，每户一条触发器），因此表中地图产物不再与 v3.13.5 逐字节一致。
+> v3.13.5 的地图带 20 秒 AIHunt；本仓库 2026-11-29 起**地图不带 AIHunt**
+> （`retrigger … --no-hunt`），因此表中地图产物不再与 v3.13.5 逐字节一致。
 > `rulesmd.ini` / `aimd.ini` / `ares.csf` 仍一致。
 
 模组构建依赖原版规则文件的字节内容；不同语言版本（`rulesmd.ini` 被本地化修改过）
