@@ -20,6 +20,25 @@ F=`155≤x≤166, 486-(x-154)≤y≤522+(x-154)`；iso 包围盒 `x107..166 / y4
 
 **未做**：未实机验证寻路/观感；`[Digest]` 未同步（既有行为）。
 
+## Unreleased（2026-12-04） — 组队间隔回零售量级、玩家队列 99
+
+**背景**：此前为了尽快看到交火，`TeamDelays` 被压到 `180,270,360`（12/18/24 秒），
+观感变成开局几秒就成队冲锋，和零售节奏差太远。本轮把它放回零售量级，并放开玩家建造队列。
+
+**改动**：
+
+- `mod/MassSkirmish/rulesmd.ini` `[General] TeamDelays` `180,270,360` → `2000,2500,3500`
+  （15 帧/秒 → 133/167/233 秒）；`tools/build_mass_skirmish.py` 同步这两个值，重建不回退。
+- `MaximumQueuedObjects` `29` → `99`（玩家建造栏队列深度，全局键；AI 不会排这么深）。
+- `tools/check_retail.py` 的 General 允许清单补 `maximumqueuedobjects`。
+- `ra2-map-architect` 的「触发器 · 按户刷兵」补两条：动作 80 的出生航点 3×3 内不能有建筑
+  （引擎改走该建筑出口，被拒即丢队员）；TeamType 的 `House=` 只认字母槽位。
+- 同步 `docs/mass-skirmish-design.md` 的 `TeamDelays` 行与 `docs/spectator-guide.md` 的出兵时间描述。
+
+**校验**：`check_team_ladders --strict`、`--aimd --strict` 均 `error 0`；`check_retail` 违规维持 56。
+
+**未做**：未实机；地图侧改动（`Maps/wls-150x500.yrm` 的 5 个间谍出生航点）在游戏目录，不进仓库。
+
 ## Unreleased（2026-12-04） — 阶段 4 收口：Skill 去污染、门禁补齐、IceLake-120 DEFERRED
 
 **背景**：Skill 文档积累了大量阶段战报（阶段标题、冻结日期、`.local/`/worktree 路径、v3/v4 跑分），

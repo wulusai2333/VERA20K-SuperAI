@@ -9,6 +9,7 @@ venv/
 build/
 dist/
 *.bak
+*.bak-*
 *.log
 
 # OS

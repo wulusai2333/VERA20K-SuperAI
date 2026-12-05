@@ -48,7 +48,7 @@ python tools/check.py --game-dir <游戏目录> --mod MassSkirmish --only-map Su
 | --- | --- |
 | `BuildSpeed` | `.025`（约 1.5 秒/1000 信用点） |
 | `MultiplayerAICM` | `100000,100000,100000`（×1001） |
-| `TeamDelays` | `180,270,360`（12/18/24 秒） |
+| `TeamDelays` | `2000,2500,3500`（15 帧/秒 → 133/167/233 秒） |
 | `TotalAITeamCap` | `16,16,16` |
 | `DissolveUnfilledTeamDelay` | `2400` |
 | `UseMinDefenseRule` / Min / Max 防守队 | `no` / `0,0,0` / `0,0,0` |
