@@ -51,7 +51,7 @@
 
 `Mass Skirmish AI` 是**默认模组**（`0.1.0` / Stage 1）：数据来源是**纯净官方** `rulesmd` / `aimd` / `artmd` / `mpmodesmd.ini`，经 `tools/build_mass_skirmish.py` 生成；规模 120 人混战；不带 `--mod`（`tools/install.py` / `tools/check.py` 默认就是它）。只改规则与 AI 脚本，不替换任何美术资源。
 
-**地图包**：9 张地图，从 1v7 观战图到 30 人 / 120 人超大混战图（含一张纯平雪地 120 人图）。
+**地图包**：10 张地图，从 1v7 观战图到 30 人 / 120 人超大混战图（含一张 1v119 大图与一张纯平雪地 120 人图）。
 
 ## 快速开始
 
@@ -62,7 +62,7 @@ git clone https://github.com/wulusai2333/VERA20K-SuperAI.git
 cd VERA20K-SuperAI
 python -m pip install -r tools/requirements.txt   # 只有 lzokay，重建地图时才需要
 python tools/install.py --game-dir "<游戏目录>" --enable                 # 默认装 Mass Skirmish AI
-python tools/check.py   --game-dir "<游戏目录>"   # 可选：无头校验模组与 9 张地图
+python tools/check.py   --game-dir "<游戏目录>"   # 可选：无头校验模组与 10 张地图
 ```
 
 `--enable` 会备份并改写 `config.toml` 里的 `mod = "MassSkirmish"`。也可以手动把 `mod/MassSkirmish` 复制到 `<游戏目录>/Mods/`、把
@@ -111,6 +111,9 @@ python tools/check.py   --game-dir "<游戏目录>"   # 可选：无头校验模
 | **Super AI Flat 120** | 500×500（引擎上限） | 120 | 可玩区左下角 (19,506) | 揭图 + 铁幕（1 秒起）+ 猎杀 |
 | **Super AI Flat Snow 120 Center** | 300×300（菱形全平） | 120 | **正中 (150,150)** | 揭图 + 铁幕（开局即罩、每 10 秒）+ 猎杀 |
 | **Super AI Flat Temperate 120 Center** | 160×160（菱形全平） | 120 | **正中 (168,168)** | 揭图 + 铁幕（开局即罩、每 10 秒）+ 猎杀 |
+
+> `wls-150x500.fill.yrm`（第 10 张，1v119 填海版）：可玩区 500×144、134 航点、3 个触发器；
+> 地形由无石头基线填海成草地（z=0），外海出口逐层 +2 外扩并入东岸。细节见 CHANGELOG。
 
 所有 Flat 地图的地形都是**同一块平地**：没有水、海岸线、高地、悬崖、树、石头、矿石、
 中立建筑，建筑可以任意摆放。`Flat30/120/200` 与 **`Flat Temperate 120 Center`** 用草地砖
@@ -198,7 +201,7 @@ python tools/check.py   --game-dir "<游戏目录>"   # 可选：无头校验模
 VERA20K-SuperAI/
 ├── mod/MassSkirmish/      # 默认模组：纯净官方 INI 生成的 Stage 1 计划
 ├── mod/SuperAI/           # 历史模组目录（保留在仓库中，未随本 README 展开）
-├── maps/                  # 9 张 .yrm
+├── maps/                  # 10 张 .yrm
 ├── tools/
 │   ├── build_mass_skirmish.py  # 从纯净官方 INI 生成 Mass Skirmish（默认模组）
 │   ├── mass_skirmish_aimd.py   # Mass Skirmish 的 AI 脚本生成器
