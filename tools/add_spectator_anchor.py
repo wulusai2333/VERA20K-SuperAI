@@ -18,9 +18,15 @@ player's country name.  Action 14 changes only objects whose tag lists this
 trigger, so no other ``Neutral`` object is touched.
 
 Usage:
-    python tools/add_spectator_anchor.py maps/SuperAI-FlatSnow-120-Center.yrm
-    python tools/add_spectator_anchor.py --all
-    python tools/add_spectator_anchor.py --all --dry-run
+    python tools/add_spectator_anchor.py --all --out maps
+    python tools/add_spectator_anchor.py maps/SuperAI-FlatSnow-120-Center.yrm \
+        --out maps/SuperAI-FlatSnow-120-Center.yrm
+    python tools/add_spectator_anchor.py --all --out maps --dry-run
+
+A write runs only with an explicit ``--out``, including an in-place rewrite
+(``--out`` naming the input is allowed: writing the anchor back into ``maps/``
+is the documented re-seed step); pass ``--dry-run`` to preview.  With several
+inputs ``--out`` is the destination directory.
 """
 
 from __future__ import annotations
@@ -151,7 +157,10 @@ def add_anchor(text: str) -> tuple[str, tuple[int, int]]:
         ANCHOR_OWNER, ANCHOR_TYPE, ANCHOR_HEALTH, cell[0], cell[1], TAG_KEY,
     )
     numbers = []
-    for row in vm.section_body(text, "Structures").splitlines():
+    # A map may have no [Structures] at all (the generated Desert map): the
+    # first anchor creates the section, so treat it as empty instead of raising.
+    body = vm.section_body(text, "Structures") if vm.has_section(text, "Structures") else ""
+    for row in body.splitlines():
         match = re.match(r"^\s*(\d+)\s*=", row)
         if match and ANCHOR_TYPE not in row:
             numbers.append(int(match.group(1)))
@@ -173,10 +182,21 @@ def add_anchor(text: str) -> tuple[str, tuple[int, int]]:
     return text, cell
 
 
+def _destination(path: str, out: str, directory_mode: bool) -> str:
+    """``out`` as a file (one input) or as a directory (several inputs)."""
+    out = os.path.abspath(out)
+    if directory_mode or os.path.isdir(out):
+        return os.path.join(out, os.path.basename(path))
+    return out
+
+
 def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("maps", nargs="*", help="map files")
     parser.add_argument("--all", action="store_true", help="every maps/*.yrm")
+    parser.add_argument("--out", default=None,
+                        help="写模式必填：单输入为输出地图（可与输入相同，即原地重写），"
+                             "多输入为输出目录；只预览用 --dry-run")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args(argv)
 
@@ -186,12 +206,34 @@ def main(argv: list[str]) -> int:
     if not files:
         parser.error("give map files or --all")
 
+    # Deduplicate before resolving destinations, so --all plus an explicit
+    # name does not write the same map twice.
     seen = set()
+    unique = []
     for path in files:
         path = os.path.abspath(path)
-        if path in seen:
-            continue
-        seen.add(path)
+        if path not in seen:
+            seen.add(path)
+            unique.append(path)
+    files = unique
+
+    targets = [None] * len(files)
+    if not args.dry_run:
+        if not args.out:
+            parser.error("写模式必须显式 --out（预览用 --dry-run）")
+        out_root = os.path.abspath(args.out)
+        directory_mode = len(files) > 1 or args.out.endswith((os.sep, "/", "\\"))
+        if len(files) > 1 and os.path.exists(out_root) \
+                and not os.path.isdir(out_root):
+            parser.error("多个输入时 --out 必须是目录：%s" % out_root)
+        for index, path in enumerate(files):
+            target = _destination(path, out_root, directory_mode)
+            directory = os.path.dirname(os.path.abspath(target))
+            if directory:
+                os.makedirs(directory, exist_ok=True)
+            targets[index] = target
+
+    for path, target in zip(files, targets):
         text = vm.read_text(path)
         updated, cell = add_anchor(text)
         bounds = vm.playfield_bounds(updated)
@@ -203,12 +245,14 @@ def main(argv: list[str]) -> int:
             ANCHOR_OWNER, ANCHOR_TYPE, ANCHOR_HEALTH, x, y, TAG_KEY
         ) in body, (path, "anchor row missing")
         print(
-            "%s: %s (Neutral) at (%d,%d) tag %s trigger %s target %d in_playfield=%s"
+            "%s: %s (Neutral) at (%d,%d) tag %s trigger %s target %d "
+            "in_playfield=%s%s"
             % (os.path.basename(path), ANCHOR_TYPE, x, y, TAG_KEY, TRIGGER_ID,
-               PLAYER_SLOT_0, vm.in_playfield(bounds, x, y))
+               PLAYER_SLOT_0, vm.in_playfield(bounds, x, y),
+               (" -> %s" % target) if target else " (dry-run)")
         )
-        if not args.dry_run:
-            vm.write_text(path, updated)
+        if target:
+            vm.write_text(target, updated)
     return 0
 
 

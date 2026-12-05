@@ -12,7 +12,7 @@
 ### 0.0 「原版」到底指什么（定义，先看这条）
 
 > **原版 = 官方《红色警诘2：尤里的复仇》的零售数据**
-> （`F:\Games\red2\rulesmd.ini` / `artmd.ini` / `aimd.ini`，以及官方地图）。
+> （`<red2 数据目录>\rulesmd.ini` / `artmd.ini` / `aimd.ini`，以及官方地图）。
 >
 > **不是**我们 mod 的上一个版本，**也不是**我们自己新增的 `ZAI*` 条目。
 
@@ -60,7 +60,7 @@
 ### 0.5 提交前自检
 
 1. **跑一次零售守卫**（已接进构建，构建失败即越界）：
-   `python tools/check_retail.py --retail-dir "F:/Games/red2" --mod-dir mod/SuperAI`
+   `python tools/check_retail.py --retail-dir "<red2 数据目录>" --mod-dir mod/SuperAI`
    —— 它比较的是**零售 rulesmd 与构建产物**，不是 `git diff`；
 2. 新增条目是否都在列表**末尾**、没打乱既有序号？
 3. 有没有新条目依赖了公共表却没登记"这是例外"？

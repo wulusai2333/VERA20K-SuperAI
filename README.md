@@ -1,7 +1,7 @@
 # VERA20K-SuperAI —— 为「看 AI 打 AI」而生的混战模组
 
 [![repo](https://img.shields.io/badge/GitHub-VERA20K--SuperAI-blue)](https://github.com/wulusai2333/VERA20K-SuperAI)
-[![license](https://img.shields.io/badge/license-MIT-lightgrey)](LICENSE)
+[![license](https://img.shields.io/badge/license-GPL--3.0--or--later-blue)](LICENSE)
 [![Mass Skirmish](https://img.shields.io/badge/Mass%20Skirmish-v0.1.0-orange)](mod/MassSkirmish/mod.ini)
 
 > **VERA20K-SuperAI 不是竞技 AI。** 它面向「电子斗蛐蛐」与观战：把 8 / 30 / 120 家电脑放进同一张地图，
@@ -51,7 +51,7 @@
 
 `Mass Skirmish AI` 是**默认模组**（`0.1.0` / Stage 1）：数据来源是**纯净官方** `rulesmd` / `aimd` / `artmd` / `mpmodesmd.ini`，经 `tools/build_mass_skirmish.py` 生成；规模 120 人混战；不带 `--mod`（`tools/install.py` / `tools/check.py` 默认就是它）。只改规则与 AI 脚本，不替换任何美术资源。
 
-**地图包**：7 张地图，从 1v7 观战图到 30 人 / 120 人超大混战图（含一张纯平雪地 120 人图）。
+**地图包**：9 张地图，从 1v7 观战图到 30 人 / 120 人超大混战图（含一张纯平雪地 120 人图）。
 
 ## 快速开始
 
@@ -62,7 +62,7 @@ git clone https://github.com/wulusai2333/VERA20K-SuperAI.git
 cd VERA20K-SuperAI
 python -m pip install -r tools/requirements.txt   # 只有 lzokay，重建地图时才需要
 python tools/install.py --game-dir "<游戏目录>" --enable                 # 默认装 Mass Skirmish AI
-python tools/check.py   --game-dir "<游戏目录>"   # 可选：无头校验模组与 7 张地图
+python tools/check.py   --game-dir "<游戏目录>"   # 可选：无头校验模组与 9 张地图
 ```
 
 `--enable` 会备份并改写 `config.toml` 里的 `mod = "MassSkirmish"`。也可以手动把 `mod/MassSkirmish` 复制到 `<游戏目录>/Mods/`、把
@@ -198,7 +198,7 @@ python tools/check.py   --game-dir "<游戏目录>"   # 可选：无头校验模
 VERA20K-SuperAI/
 ├── mod/MassSkirmish/      # 默认模组：纯净官方 INI 生成的 Stage 1 计划
 ├── mod/SuperAI/           # 历史模组目录（保留在仓库中，未随本 README 展开）
-├── maps/                  # 7 张 .yrm
+├── maps/                  # 9 张 .yrm
 ├── tools/
 │   ├── build_mass_skirmish.py  # 从纯净官方 INI 生成 Mass Skirmish（默认模组）
 │   ├── mass_skirmish_aimd.py   # Mass Skirmish 的 AI 脚本生成器
@@ -218,10 +218,19 @@ AI 设计取舍见 [docs/ai-design.md](docs/ai-design.md)，每个键该调到�
 
 ## 许可
 
-- **工具与文档**：MIT，见 [LICENSE](LICENSE)。
-- **规则/地图数据**：属于《命令与征服：尤里的复仇》衍生作品，
-  版权归其权利人所有，仅用于非商业的模组与联机游玩。
-  详见 [LICENSE](LICENSE) 的 NOTICE 部分。
+与 [VERA20K 引擎](https://github.com/YuriPlanet/vera20k) 同协议：**GPLv3 + 附加条款**。
+
+- **代码与文档**：GPL-3.0-or-later，全文见 [LICENSE](LICENSE)，
+  附加条款（不得商用、不得误标来源、不授予商标权、联机规则）见 [LEGAL.md](LEGAL.md)，
+  版权与第三方声明见 [NOTICE](NOTICE)。
+- **规则/地图数据**：`mod/`、`maps/` 属于《命令与征服：尤里的复仇》粉丝衍生数据，
+  版权归其权利人所有，仅用于非商业的模组与联机游玩，不受上面 GPLv3 重新授权。
+  详见 [LEGAL.md](LEGAL.md#fan-data-mod-and-maps)。
+- **关系声明**：本项目是非官方模组，与 VERA20K 官方及其作者无隶属、未获背书；
+  VERA20K™ 是 Halvor Nikolai Rusten 的商标。`VERA20K-SuperAI` 这个名字只是如实说明
+  「面向 VERA20K 的模组」，不表示官方版本。
+- 想要更宽松的条款？旧版本曾以 MIT 发布，已发出的 MIT 授权对已获得副本的人继续有效；
+  从本次变更起的版本按 GPLv3 + 附加条款分发。
 
 ## 致谢
 

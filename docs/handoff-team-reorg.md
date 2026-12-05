@@ -2,7 +2,7 @@
 
 > 截至 2026-11-29（Asia/Shanghai）。
 > 本文是下一会话的入口；只记录状态、决策、顺序和坑。
-> **当前没有提交、没有 push；工作树里还有未提交改动。**
+> 2026-12-01 状态更新：HEAD eefdfc1，99 个提交；工作树有未提交的清理与门禁归一改动（未 commit）；4 个写侧 Skill 已建。本文以下内容为 2026-11-28 的历史记录。
 
 ---
 
@@ -36,7 +36,7 @@
   - `docs/ai-team-ladders.md`
   - `tools/check_team_ladders.py`
   - `tools/team_ladders.toml`
-- **未 commit / 未 push。**
+- **历史状态（2026-11-28）：当时未 commit / 未 push；现状见文首状态更新。**
 
 ### 当前构建
 
@@ -47,7 +47,7 @@
   - `total_ai_team_cap='16,16,16'`、`aibuildcount_triples={'GAAIRC': (7, 2, 2), 'AMRADR': (7, 2, 2)}`、`aibuildcounts` 里 `GAAIRC`/`AMRADR` 均为 7
   - `airfield_plan={'GAAIRC': (7, 2, 2), 'AMRADR': (7, 2, 2), 'ZAIKRAIRC': (3, 1, 1)}`
   - `air_ladder`：1–2 座 4 架 / 3–4 座 12 架 / 5–6 座 20 架 / 7–9 座 28 架 / 10 座 40 架 / 11–12 座 28 架
-- 已安装到 `F:\Games\VERA20K\Mods\MassSkirmish`；安装后 `check.py` 在 IceLake 120 图 `all maps OK`（120 起手位）。
+- 已安装到 `<游戏目录>\Mods\MassSkirmish`；安装后 `check.py` 在 IceLake 120 图 `all maps OK`（120 起手位）。
 - 回滚备份：
   - `MassSkirmish.bak-20261128-1722`（本轮安装前：加 Kirov/幽浮 2 队 + 机器人/脑车队）
   - `MassSkirmish.bak-20261128-1602`（阶梯第一版安装前）
@@ -130,15 +130,15 @@ python tools/build_mass_skirmish.py ... --out mod/MassSkirmish        -> exit 0�
    `python tools/check_team_ladders.py --strict` 与 `--aimd mod/MassSkirmish/aimd.ini --strict` 确认基线（都该 error 0）。
 2. 改设计先改 `tools/team_ladders.toml`，再改 `tools/mass_skirmish_aimd.py` 生成器，两者**同一轮**改完。
 3. 构建：
-   `python tools/build_mass_skirmish.py --rules-dir F:/Games/red2 --out mod/MassSkirmish --profile stage1`
+   `python tools/build_mass_skirmish.py --rules-dir <red2 数据目录> --out mod/MassSkirmish --profile stage1`
    断言必须过。
 4. 交叉门禁：
    `python tools/check_team_ladders.py --aimd mod/MassSkirmish/aimd.ini --strict` 必须 error 0。
 5. **先备份再安装**（`install.py` 只备份 `config.toml`，不备份 mod 目录）：
-   `Copy-Item -Recurse F:\Games\VERA20K\Mods\MassSkirmish F:\Games\VERA20K\Mods\MassSkirmish.bak-<时间戳>`
-   `python tools/install.py --game-dir F:/Games/VERA20K --mod MassSkirmish --no-maps --enable`
+   `Copy-Item -Recurse <游戏目录>\Mods\MassSkirmish <游戏目录>\Mods\MassSkirmish.bak-<时间戳>`
+   `python tools/install.py --game-dir <游戏目录> --mod MassSkirmish --no-maps --enable`
 6. **装完再查**（`check.py` 读的是**已安装**副本，顺序不能反）：
-   `python tools/check.py --game-dir F:/Games/VERA20K --mod MassSkirmish --only-map SuperAI-IceLake-120-NoOre.yrm`
+   `python tools/check.py --game-dir <游戏目录> --mod MassSkirmish --only-map SuperAI-IceLake-120-NoOre.yrm`
 7. 120 AI 实机：阶梯 1/2/3/5/7/10 座、槽位 16、空指部出动、Kirov/幽浮分档、帧率/崩溃。
 8. 更新 `.research_ra2_ai` 报告与本文「当前状态」。
 
@@ -186,13 +186,13 @@ python tools/check_team_ladders.py --aimd mod/MassSkirmish/aimd.ini --strict
 python tools/check_team_ladders.py --markdown
 
 # 构建
-python tools/build_mass_skirmish.py --rules-dir F:/Games/red2 --out mod/MassSkirmish --profile stage1
+python tools/build_mass_skirmish.py --rules-dir <red2 数据目录> --out mod/MassSkirmish --profile stage1
 
 # 安装（no-maps；会写 config.toml 的 mod=）
-python tools/install.py --game-dir F:/Games/VERA20K --mod MassSkirmish --no-maps --enable
+python tools/install.py --game-dir <游戏目录> --mod MassSkirmish --no-maps --enable
 
 # 无头检查（读已安装副本，必须装完再跑）
-python tools/check.py --game-dir F:/Games/VERA20K --mod MassSkirmish --only-map SuperAI-IceLake-120-NoOre.yrm
+python tools/check.py --game-dir <游戏目录> --mod MassSkirmish --only-map SuperAI-IceLake-120-NoOre.yrm
 
 # 只读状态
 git status --short
@@ -200,7 +200,7 @@ git diff --check
 ```
 
 - 构建报告：`mod/MassSkirmish/build-report.txt`
-- 回滚：把 `Mods/MassSkirmish.bak-20261128-1722`（或 `-1602`、`-0415`）覆盖回 `Mods/MassSkirmish`；源码回滚用 git（未提交，谨慎）。
+- 回滚：把 `Mods/MassSkirmish.bak-20261128-1722`（或 `-1602`、`-0415`）覆盖回 `Mods/MassSkirmish`；源码回滚用 git（未提交，谨慎；现状：已提交，可用 git 回滚）。
 
 ---
 

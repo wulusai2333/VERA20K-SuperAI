@@ -31,7 +31,7 @@ MaxPlayers=30
 选某个模式时，只有列表里含该模式 `MapFilter` 的地图才进候选；没有这个键的地图只算 `standard`。
 `GameModes`（复数）本引擎不读。
 
-本仓库 7 张图统一写：
+本仓库 9 张图统一写：
 
 ```ini
 GameMode=standard, teamgame, megawealth, duel, meatgrind, navalwar
@@ -139,15 +139,24 @@ Skipping map Techno SPYSATX owned by Americans before constructor resolution
 每个值是 base64 文本，单行不超过 512 字节（引擎的通用上限）。把所有值按顺序拼接、
 base64 解码后得到压缩流。
 
+> 行宽有两套：官方编辑器 FinalAlert 2 写 **70 字符/行**，仓库旧写法写 120 字符/行。
+> VERA20K 两种都读；**FA2 只认 70 字符行 + 下面 4.2 的 FA2 流**。
+> `veramap.encode_terrain(..., style="fa2")` 是默认，`style="legacy"` 保留旧字节。
+
 ### 4.2 压缩流
 
 ```text
-[u16 src_len][u16 dst_len][src_len bytes LZO1X]  ...  [0x0000 0x0000]
+[u16 src_len][u16 dst_len][src_len bytes LZO1X]  ...
 ```
 
 - 解压后每 8192 字节为一个块；`dst_len` 是该块解压后的长度。
 - 生成时按 8192 字节切块，逐块用 LZO1X 压缩，写入 `src_len/dst_len` 和压缩数据。
-- Python 用 `lzokay` 即可读写。
+- **FA2 写法**（默认，`vm.encode_terrain(style="fa2")`）：70 字符行；不写结尾的
+  `0x0000 0x0000` 记录（解码以缓冲结束为界）；每块 LZO 流的首段字面量**不用**
+  `17+count` 形式（块首字节 ≤17）。
+- **legacy 写法**（`style="legacy"`）：120 字符行；末尾追加 4 个零字节；用
+  `lzokay.compress`。VERA20K 两种都读，FA2 只读前者——旧写法会让 FA2 报
+  “corrupt” 或直接退出（`tools/reencode_fa2.py` 可把旧图转成 FA2 写法）。
 
 ### 4.3 单元格记录
 
@@ -164,7 +173,8 @@ struct IsoCell {
 };
 ```
 
-以 4 个零字节（`x=0, y=0`）作为结束标记。
+legacy 写法在记录末尾追加 4 个零字节（`x=0, y=0`）作为结束标记；FA2 写法省略它，
+解码以压缩流结束为界。`veramap.decode_terrain` 两种都接受。
 
 已知地块：
 
@@ -224,7 +234,7 @@ ID=REPEAT,NAME,TRIGGER_ID
 - **事件 13 是计时器，单位是秒**（内部 `value × 15` 帧）。
 - **`[Tags]` 的 `REPEAT`**：`0` 一次性，`2` 可重复（会重置计时器），
   `1` 是特殊语义，不要拿来当循环。
-- **单值 512 字节上限**：动作多时要拆成多条触发器（120 人图拆了 12 条）。
+- **单值 511 字节上限**：引擎按 512 字节截断，门禁取更严的 511；动作多时拆成多条触发器，不要指望截断后还能跑。
 - 计时器事件（13）归类为 **Logic 标签**，每帧轮询，不需要挂到房屋或单位上。
 
 ### 5.3 本项目的动作
@@ -266,8 +276,9 @@ ID=REPEAT,NAME,TRIGGER_ID
 03000001=2,AIHunt000,03000000
 ```
 
-间隔来自 `build_maps.py` 的 `HUNT_INTERVAL`（300 秒，与 `veramap.trigger_block` 的默认值一致），
+间隔来自 `build_maps.py` 的 `HUNT_INTERVAL`（300 秒），
 错峰来自 `HUNT_STAGGER=2`；1 号电脑户 302 秒、29 号 358 秒，30 号回到 300 秒。
+注意：这与 `veramap.trigger_block` 的 `hunt_interval` 默认值（60 秒）**不一致**。hunt 默认 60；通用触发器没有全局默认，60/300 必须问用户。
 
 `build_maps.py` 的 `flat` / `ice` / `ice120` / `retrigger` 默认仍会生成这种单户触发器
 （120 人图 119 条）；加 `--no-hunt` 就完全不写。已有地图只想删这类触发器时用
@@ -340,7 +351,7 @@ Flat 200 的发布版使用了 CRLF 地形行（历史原因），重建时加 `
 ## 7. 校验地图
 
 ```bash
-python tools/build_maps.py info --src maps/SuperAI-Flat30.yrm
+python .dsh/skills/ra2-map-architect/scripts/map_edit.py info --src maps/SuperAI-Flat30.yrm
 ```
 
 输出名称、`LocalSize`、出生点数、触发器数和地形分布，用来确认：

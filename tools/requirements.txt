@@ -1,1 +1,2 @@
 lzokay>=1.0.0
+Pillow>=10

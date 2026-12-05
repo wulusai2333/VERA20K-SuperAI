@@ -18,6 +18,7 @@ desktop.ini
 
 # Research scratch space: temporary, never committed.
 .research_ra2_ai/
+.dsh/tmp/
 
 # Game-side and developer-only material: never publish these.
 logs/
@@ -26,3 +27,4 @@ replays/
 Mods/
 spawn.ini
 config.toml
+.dsh/skills/ra2-yr-vera20k-ini/data/

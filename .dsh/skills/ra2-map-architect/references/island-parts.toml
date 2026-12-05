@@ -1,0 +1,240 @@
+# Square-island cliff parts for draw_island.py -- GENERATED FILE.
+#
+# SHELVED: this table feeds the shelved direct-drawing route.  It
+# proves that the eight classes can be sampled and that the z split is real, but
+# the island built from it still renders wrong corners and cliff art in game.
+# Do not use as a capability; see docs/skill-capability-boundaries.md.
+#
+# Every cell below was read out of the donor map named in [meta]; tile,
+# z and the sub rule are reproduced from it.  Nothing is synthesised.
+# Regenerate with:
+#   python extract_island_parts.py --src <donor> --emit island-parts.toml
+
+schema = 1
+
+[meta]
+source_map = "<YR 数据目录>\\yuri\\sov08u.map"
+source_sha256 = "c21ffc08846f6bc194898469d05a5ed3da938ca64bebea94be269562840608c2"
+theater = "snow"
+generator = "extract_island_parts.py"
+pair = [4, 0]
+cliff_pairs = [[8, 4], [4, 0]]
+clear_tile = 0
+ground_tiles = [314, 315, 316, 317, 318]
+classes = ["N", "E", "S", "W", "NE", "SE", "SW", "NW"]
+notes = "0 is the theatre's ClearTile and the plain ground tiles are never copied, so a piece can be stamped onto a base map with a different ground texture. sub is a parity rule: sub = base + (a*x + b*y + c) %% m, derived from the donor, never guessed."
+
+[parts.N]
+kind = "edge"
+anchor_z = 4
+axis = "x"
+samples = 129
+family = 119
+candidates = 3
+agreement = 0.571
+tiles = [71, 282, 75, 76]
+alternates = [282, 75, 76]
+period = 2
+sub_rule = "parity"
+cells = [
+  [0, 0, 71, 0, 4],
+]
+
+[parts.N.sub]
+"71@4" = [2, 1, 0, 0, 0]   # sub = 0 + (1*x + 0*y + 0) % 2, fit 0.57 (piece)
+
+[parts.E]
+kind = "edge"
+anchor_z = 4
+axis = "y"
+samples = 128
+family = 64
+candidates = 3
+agreement = 0.969
+tiles = [163, 162, 278, 0]
+alternates = [162, 278, 0]
+period = 2
+sub_rule = "parity"
+cells = [
+  [0, 0, 163, 0, 4],
+  [1, 0, 163, 1, 0],
+]
+
+[parts.E.sub]
+"163@0" = [4, 1, 2, 3, 0]   # sub = 0 + (1*x + 2*y + 3) % 4, fit 0.97 (piece)
+"163@4" = [4, 1, 2, 3, 0]   # sub = 0 + (1*x + 2*y + 3) % 4, fit 0.97 (piece)
+
+[parts.S]
+kind = "edge"
+anchor_z = 4
+axis = "x"
+samples = 126
+family = 72
+candidates = 3
+agreement = 0.986
+tiles = [153, 152, 281, 0]
+alternates = [152, 281, 0]
+period = 2
+sub_rule = "parity"
+cells = [
+  [0, 0, 153, 0, 4],
+  [0, 1, 153, 2, 0],
+]
+
+[parts.S.sub]
+"153@0" = [2, 1, 1, 0, 2]   # sub = 2 + (1*x + 1*y + 0) % 2, fit 0.99 (piece)
+"153@4" = [2, 1, 1, 1, 0]   # sub = 0 + (1*x + 1*y + 1) % 2, fit 0.99 (piece)
+
+[parts.W]
+kind = "edge"
+anchor_z = 4
+axis = "y"
+samples = 131
+family = 124
+candidates = 3
+agreement = 0.927
+tiles = [84, 279, 75, 76]
+alternates = [279, 75, 76]
+period = 2
+sub_rule = "parity"
+cells = [
+  [0, 0, 84, 0, 4],
+]
+
+[parts.W.sub]
+"84@4" = [2, 1, 1, 1, 0]   # sub = 0 + (1*x + 1*y + 1) % 2, fit 0.93 (piece)
+
+[parts.NE]
+kind = "corner"
+anchor_z = 4
+samples = 7
+family = 2
+candidates = 2
+agreement = 1.000
+tiles = [168, 282, 278]
+alternates = [282, 278]
+period = "null"
+period_note = "corner: stamped once, never repeated along an edge"
+sub_rule = "parity"
+cells = [
+  [0, 0, 168, 0, 4],
+  [1, 0, 168, 1, 0],
+  [1, 1, 168, 4, 4],
+  [2, 1, 168, 5, 0],
+]
+
+[parts.NE.sub]
+"168@0" = [8, 0, 4, 5, 0]   # sub = 0 + (0*x + 4*y + 5) % 8, fit 1.00 (donor)
+"168@4" = [8, 0, 4, 4, 0]   # sub = 0 + (0*x + 4*y + 4) % 8, fit 1.00 (donor)
+
+[parts.SE]
+kind = "corner"
+anchor_z = 4
+composed = true
+edges = ["E", "S"]
+samples = 9
+reason = "the donor forms this corner from the E and S pieces (tile 163 is already an edge tile), so it has no piece of its own"
+
+[parts.SW]
+kind = "corner"
+anchor_z = 4
+samples = 7
+family = 2
+candidates = 2
+agreement = 1.000
+tiles = [148, 281, 279]
+alternates = [281, 279]
+period = "null"
+period_note = "corner: stamped once, never repeated along an edge"
+sub_rule = "parity"
+cells = [
+  [0, 0, 148, 0, 4],
+  [0, 1, 148, 2, 0],
+  [1, 1, 148, 3, 4],
+  [1, 2, 148, 5, 0],
+]
+
+[parts.SW.sub]
+"148@0" = [4, 3, 0, 1, 2]   # sub = 2 + (3*x + 0*y + 1) % 4, fit 1.00 (donor)
+"148@4" = [4, 3, 0, 1, 0]   # sub = 0 + (3*x + 0*y + 1) % 4, fit 1.00 (donor)
+
+[parts.NW]
+kind = "corner"
+anchor_z = 4
+samples = 6
+family = 3
+candidates = 3
+agreement = 1.000
+tiles = [75, 282, 279]
+alternates = [282, 279]
+period = "null"
+period_note = "corner: stamped once, never repeated along an edge"
+sub_rule = "parity"
+cells = [
+  [0, 0, 75, 0, 4],
+  [1, 0, 75, 1, 4],
+  [0, 1, 75, 2, 4],
+]
+
+[parts.NW.sub]
+"75@4" = [2, 0, 0, 0, 0]   # sub = 0 + (0*x + 0*y + 0) % 2, fit 1.00 (piece)
+
+[ramps.N]
+missing = true
+reason = "no clean 9-wide channel stepping 7/6/5/4 toward N"
+
+[ramps.E]
+missing = true
+reason = "no clean 9-wide channel stepping 7/6/5/4 toward E"
+
+[ramps.S]
+anchor_z = 8
+pair = [8, 4]
+width = 9
+rows = 4
+profile = [7, 6, 5, 4]
+samples = 1
+cells = [
+  [-1, 0, 294, 0, 8],
+  [0, 0, 294, 1, 8],
+  [1, 0, 294, 2, 8],
+  [3, 0, 761, 0, 8],
+  [4, 0, 734, 0, 8],
+  [-3, 1, 384, 1, 7],
+  [-2, 1, 384, 2, 7],
+  [-1, 1, 471, 0, 7],
+  [0, 1, 471, 1, 7],
+  [1, 1, 471, 2, 7],
+  [2, 1, 385, 0, 7],
+  [3, 1, 385, 1, 7],
+  [4, 1, 761, 0, 8],
+  [-4, 2, 384, 3, 8],
+  [-3, 2, 384, 4, 7],
+  [-2, 2, 384, 5, 6],
+  [-1, 2, 471, 0, 6],
+  [0, 2, 471, 1, 6],
+  [1, 2, 471, 2, 6],
+  [2, 2, 385, 3, 6],
+  [3, 2, 385, 4, 7],
+  [4, 2, 385, 5, 8],
+  [-4, 3, 384, 6, 4],
+  [-3, 3, 384, 7, 4],
+  [-2, 3, 384, 8, 5],
+  [-1, 3, 471, 0, 5],
+  [0, 3, 471, 1, 5],
+  [1, 3, 471, 2, 5],
+  [2, 3, 385, 6, 5],
+  [3, 3, 385, 7, 4],
+  [4, 3, 385, 8, 4],
+  [-3, 4, 384, 10, 4],
+  [-2, 4, 384, 11, 4],
+  [-1, 4, 471, 0, 4],
+  [0, 4, 471, 1, 4],
+  [1, 4, 471, 2, 4],
+  [2, 4, 385, 9, 4],
+  [3, 4, 385, 10, 4],
+]
+
+[ramps.W]
+missing = true
+reason = "no clean 9-wide channel stepping 7/6/5/4 toward W"

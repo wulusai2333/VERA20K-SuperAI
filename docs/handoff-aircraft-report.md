@@ -37,7 +37,7 @@ python tools/aircraft_probe.py summary logs/aircraft-probe/ai7-script
 ```
 
 - 直接调用 `vera20k.exe --mod MassSkirmish --tactical-capture map-observe-v1`，
-  `cwd=F:\Games\VERA20K`；**不走** `VERA20K-src/tools/map_observation.py`（它不传 `--mod`，
+  `cwd=<游戏目录>`；**不走** `VERA20K-src/tools/map_observation.py`（它不传 `--mod`，
   且本仓库不允许为观测改引擎）。
 - 观测字段全部来自生产代码：`in_limbo`、`cell`/`physical_leptons`、`mission.effective`、
   `target`、`foot.ammo_2fc`、`health`、`missing_actor_ids`。
@@ -159,7 +159,7 @@ assigned ZAIATK-CY to 125 teams
      属引擎语义变更，需要先确认与 gamemd 的一致性，再动 `team_ai.rs` / `production_queue.rs`。
 
 2. **All to Hunt 只打空闲单位（`IdleOnlyAllToHunt`）**
-   - 引擎源码 `F:\Games\VERA20K-src` HEAD `b5562154b` 已有两提交实现该开关
+   - 引擎源码 `<VERA20K-src>` HEAD `b5562154b` 已有两提交实现该开关
      （`[General] IdleOnlyAllToHunt=`，默认关；`house_strategy.rs:419-560`）。
    - **但安装版 `vera20k.exe`（2026-11-24 构建，0.4.1）里没有这个字符串**，开关不在游戏里；
      `docs/ai-tuning-playbook.md:123-125` 也记录该分支实机未改善、已回退。
@@ -172,9 +172,9 @@ assigned ZAIATK-CY to 125 teams
 
 ```powershell
 # 1) 构建 / 安装 / 加载校验
-python tools/build_mass_skirmish.py --rules-dir F:\Games\red2 --out mod\MassSkirmish --profile stage1
-python tools/install.py --game-dir F:\Games\VERA20K --mod MassSkirmish --no-maps
-python tools/check.py --game-dir F:\Games\VERA20K --mod MassSkirmish --only-map SuperAI-IceLake-120-NoOre.yrm
+python tools/build_mass_skirmish.py --rules-dir <red2 数据目录> --out mod\MassSkirmish --profile stage1
+python tools/install.py --game-dir <游戏目录> --mod MassSkirmish --no-maps
+python tools/check.py --game-dir <游戏目录> --mod MassSkirmish --only-map SuperAI-IceLake-120-NoOre.yrm
 
 # 2) 无头观测（修复后应看到：4 架同一目标、各自投弹、返场/击落）
 python tools/aircraft_probe.py run --out logs/aircraft-probe/recheck `
@@ -211,7 +211,7 @@ python tools/aircraft_probe.py summary logs/aircraft-probe/recheck
 - 新增 `tools/aircraft_probe.py` —— 无头捕获 profile 生成、运行、逐机时间线/摘要、
   地图变体（去 AIHunt / 改 AIHunt 间隔）。
 - 修改 `tools/mass_skirmish_aimd.py` —— 机场机队保留零售脚本 + `assert_aimd` 守卫。
-- 重建 `mod/MassSkirmish/aimd.ini`、`build-report.txt`（已安装到 `F:\Games\VERA20K`）。
+- 重建 `mod/MassSkirmish/aimd.ini`、`build-report.txt`（已安装到 `<游戏目录>`）。
 - 证据目录 `logs/aircraft-probe/`：`ai7-base`（基线）、`ai7-script`（修复）、
   `ai7-full`（Full 死键）、`ai7-hunt10s`/`ai7-hunt1s`（地图事件）、`base-1v7`（无目标场景）。
 - 上游调研与引擎语义的完整出处见本报告 §3 与 §1 表格中的 `文件:行`。

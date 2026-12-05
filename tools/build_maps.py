@@ -6,6 +6,7 @@ Subcommands
 ``ice``     sample 1v7 map -> spectator edition, plus a no-ore variant
 ``flat``    a generated random map -> uniform flat stage with spectator triggers
 ``retrigger`` replace an existing map's trigger block, terrain untouched
+``addtrigger`` append one trigger to an existing four-section block
 ``nohunt``  remove only the AIHunt triggers, all other rows untouched
 ``uniform`` rewrite every terrain cell to one tile / one height
 ``modes``   assert every map in a folder carries the six ``GameMode`` filters
@@ -194,12 +195,19 @@ def cmd_ice120(args):
     # promise is standable, because the stock data puts seven starts on it.
     ground = [(x, y) for x, y, tile, _sub, z, _legacy in vm.decode_terrain(src)
               if tile == ICE_GROUND_TILE and z == ICE_GROUND_HEIGHT]
+    bounds = vm.playfield_bounds(src)
 
     # Lower-left of the player: smaller h (further left), larger v (further down).
+    # A start also has to pass the same diamond/deploy rules the engine and the
+    # gate use: proven ground alone let four starts in the current 120 map sit
+    # outside the playfield or without room for a 4x4 construction yard, which
+    # leaves those houses without production.
     region = [(x, y) for x, y in ground
-              if vm.cell_to_hv(x, y)[0] < player_h and vm.cell_to_hv(x, y)[1] > player_v]
+              if vm.cell_to_hv(x, y)[0] < player_h and vm.cell_to_hv(x, y)[1] > player_v
+              and vm.in_playfield(bounds, x, y)
+              and vm.starts_deployable(bounds, (x, y))]
     if not region:
-        raise SystemExit("no walkable ground in the lower-left of the player")
+        raise SystemExit("no walkable, deployable ground in the lower-left of the player")
     hs = [vm.cell_to_hv(x, y)[0] for x, y in region]
     vs = [vm.cell_to_hv(x, y)[1] for x, y in region]
     if args.verbose:
@@ -316,6 +324,19 @@ def assert_ice120(src, text, waypoints, ground, region):
     player = waypoints[0]
     if player != read_waypoints(src)[0]:
         raise SystemExit("player start moved")
+
+    # Every start, the player's included, must survive the engine's own two
+    # rules: inside the playfield diamond and with room for a deployed 4x4 yard.
+    # The static map gate checks the same two cells, so a failure here is what
+    # `check_ini.py --profile map` would have reported after writing.
+    bounds = vm.playfield_bounds(text)
+    for index, cell in enumerate(waypoints):
+        if not vm.in_playfield(bounds, *cell):
+            raise SystemExit("waypoint %d at %r is outside the playfield"
+                             % (index, cell))
+        if not vm.starts_deployable(bounds, cell):
+            raise SystemExit("waypoint %d at %r cannot deploy a construction yard"
+                             % (index, cell))
 
     ground_set, region_set = set(ground), set(region)
     for index, cell in enumerate(waypoints[1:], start=1):
@@ -575,7 +596,8 @@ def cmd_flat(args):
     text = vm.read_text(args.src)
     text = vm.drop_sections(text, vm.OBJECT_SECTIONS)
     newline = "\r\n" if args.terrain_newline == "crlf" else "\n"
-    text, records = vm.uniform_terrain(text, args.tile, args.sub, args.height, newline)
+    text, records = vm.uniform_terrain(text, args.tile, args.sub, args.height, newline,
+                                       args.map_encoding)
     text = vm.set_name(text, args.name, free_radar=True)
     text = vm.ensure_value(text, "FreeRadar", "yes")
     text = vm.ensure_value(text, "GameMode", args.game_modes)
@@ -740,6 +762,97 @@ def cmd_retrigger(args):
           % (args.out, players, args.triggers, len(text)))
 
 
+def _trigger_row_count(text, section):
+    return len([line for line in vm.section_body(text, section).splitlines()
+                if "=" in line and not line.strip().startswith(";")])
+
+
+def _parse_event_option(value):
+    """``KIND`` or ``KIND:SECONDS`` -> the spec dict ``plan_trigger`` accepts."""
+    parts = [part.strip() for part in value.split(":")]
+    if len(parts) == 1:
+        parts.append("1")
+    if len(parts) != 2 or not all(part.isdigit() for part in parts):
+        raise ValueError("--event wants KIND or KIND:SECONDS (e.g. 13:60), got %r"
+                         % value)
+    return {"kind": int(parts[0]), "value": int(parts[1])}
+
+
+def cmd_addtrigger(args):
+    """Append one trigger to a map that already has the four trigger sections.
+
+    Unlike ``retrigger`` this never rebuilds the block: one row is inserted into
+    each section and every existing byte stays.  ``--out`` must differ from
+    ``--src``; ``--dry-run`` prints the four rows and the allocated id/tag
+    without writing.  Usage errors exit 2 with no traceback.
+    """
+    if args.selftest:
+        vm.append_trigger_selftest()
+        return
+    try:
+        if not args.src:
+            raise ValueError("--src is required (unless --selftest)")
+        if not args.name:
+            raise ValueError("--name is required (unless --selftest)")
+        if not args.out and not args.dry_run:
+            raise ValueError("非 --dry-run 必须给 --out（不会原地改写 --src）")
+        if args.out:
+            source = os.path.normcase(os.path.realpath(os.path.abspath(args.src)))
+            target = os.path.normcase(os.path.realpath(os.path.abspath(args.out)))
+            if source == target:
+                raise ValueError(
+                    "--out 与 --src 是同一个文件：%s；addtrigger 只追加，不原地改写"
+                    % os.path.abspath(args.src))
+        spec = {
+            "name": args.name,
+            "event": _parse_event_option(args.event),
+            "actions": args.action,
+            "repeat": args.repeat,
+            "house": args.house,
+        }
+        if args.id:
+            spec["id"] = args.id
+        if args.tag:
+            spec["tag"] = args.tag
+        text = vm.read_text(args.src)
+        plan = vm.plan_trigger(text, spec)
+        rows = plan["rows"]
+        if args.verbose:
+            print("source    : %s" % os.path.abspath(args.src))
+            print("event     : kind %d, value %d second(s), param type %d"
+                  % (plan["event"]["kind"], plan["event"]["value"],
+                     plan["event"]["param_type"]))
+            print("action    : %d block(s)" % len(plan["actions"]))
+            print("repeat    : %d (0 = once, 2 = repeatable)" % plan["repeat"])
+            for section in vm.TRIGGER_SECTIONS:
+                print("EOL [%s]: %r" % (section, plan["eol"][section]))
+        if args.dry_run:
+            print("dry-run %s" % os.path.abspath(args.src))
+            print("id        : %s" % plan["id"])
+            print("tag       : %s" % plan["tag"])
+            for section in vm.TRIGGER_SECTIONS:
+                print("[%s] %s" % (section, rows[section]))
+            print("dry-run: not written")
+            return
+        updated = vm.append_trigger(text, spec)
+        for section in vm.TRIGGER_SECTIONS:
+            before = _trigger_row_count(text, section)
+            after = _trigger_row_count(updated, section)
+            if after != before + 1:
+                raise ValueError("[%s] rows %d -> %d (expected exactly +1)"
+                                 % (section, before, after))
+        directory = os.path.dirname(os.path.abspath(args.out))
+        if directory:
+            os.makedirs(directory, exist_ok=True)
+        vm.write_text(args.out, updated)
+        print("written %s (id=%s tag=%s; [Triggers]/[Events]/[Actions]/[Tags] "
+              "+1 each, %d -> %d bytes)"
+              % (args.out, plan["id"], plan["tag"], len(text), len(updated)))
+    except ValueError as exc:
+        print("错误：%s" % exc, file=sys.stderr)
+        raise SystemExit(2)
+
+
 def _section_header(line: str):
     match = re.match(r"^\s*\[([^\]]+)\]\s*$", line.rstrip("\r\n"))
     return match.group(1) if match else None
@@ -807,7 +920,8 @@ def cmd_nohunt(args):
 def cmd_uniform(args):
     text = vm.read_text(args.src)
     newline = "\r\n" if args.terrain_newline == "crlf" else "\n"
-    text, records = vm.uniform_terrain(text, args.tile, args.sub, args.height, newline)
+    text, records = vm.uniform_terrain(text, args.tile, args.sub, args.height, newline,
+                                       args.map_encoding)
     vm.write_text(args.out, text)
     print("written %s (%d cells -> tile %d, height %d)"
           % (args.out, records, args.tile, args.height))
@@ -1162,6 +1276,13 @@ def cmd_audit(args):
 
 
 def main():
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is not None:
+            try:
+                reconfigure(encoding="utf-8", errors="replace")
+            except (OSError, ValueError):
+                pass
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
 
@@ -1204,6 +1325,9 @@ def main():
     flat.add_argument("--height", type=int, default=4, help="terrain level")
     flat.add_argument("--terrain-newline", choices=("lf", "crlf"), default="lf",
                       help="line ending inside [IsoMapPack5] (cosmetic only)")
+    flat.add_argument("--map-encoding", choices=vm.TERRAIN_STYLES, default="fa2",
+                      help="[IsoMapPack5] writer: fa2 = FinalAlert 2 layout "
+                           "(default, FA2 can open it); legacy = old 120-char layout")
     flat.add_argument("--triggers", choices=("full", "hunt"), default="full",
                       help="full = reveal + hunt (no Iron Curtain); hunt = All to Hunt only")
     flat.add_argument("--no-hunt", action="store_true",
@@ -1254,6 +1378,41 @@ def main():
                            help="legacy: also add the permanent Iron Curtain at waypoint 0")
     retrigger.set_defaults(func=cmd_retrigger)
 
+    addtrigger = sub.add_parser(
+        "addtrigger",
+        help="append one trigger to an existing block: one row per section, "
+             "every existing byte kept")
+    addtrigger.add_argument("--src", default="",
+                            help="map to read (required unless --selftest)")
+    addtrigger.add_argument("--out", default="",
+                            help="output .yrm (must differ from --src; optional "
+                                 "with --dry-run)")
+    addtrigger.add_argument("--name", default="",
+                            help="trigger/tag name; must be unique in the map "
+                                 "(required unless --selftest)")
+    addtrigger.add_argument("--event", default="13:1",
+                            help="EVENT as KIND or KIND:SECONDS (default 13:1, "
+                                 "timer in seconds; the engine multiplies by 15)")
+    addtrigger.add_argument("--action", action="append", default=[],
+                            metavar="ROW",
+                            help='action row "<count>,<KIND,P1..P6,WAYPOINT>...", '
+                                 'e.g. "1,16,0,0,0,0,0,0,A"; repeat for more '
+                                 'actions (merged into one row)')
+    addtrigger.add_argument("--repeat", type=int, default=0,
+                            help="tag repeat: 0 = once (default), 2 = repeatable")
+    addtrigger.add_argument("--house", default="<none>",
+                            help="trigger owner (default <none> = logic tag)")
+    addtrigger.add_argument("--id", default="",
+                            help="override the allocated hex trigger id")
+    addtrigger.add_argument("--tag", default="",
+                            help="override the tag key (default: id + 1)")
+    addtrigger.add_argument("--dry-run", action="store_true",
+                            help="print the four rows and the allocated id/tag")
+    addtrigger.add_argument("--selftest", action="store_true",
+                            help="run the synthetic append_trigger selftest and exit")
+    addtrigger.add_argument("--verbose", action="store_true")
+    addtrigger.set_defaults(func=cmd_addtrigger)
+
     nohunt = sub.add_parser(
         "nohunt", help="remove only the AIHunt triggers, keeping every other row "
                        "(the spectator anchor from add_spectator_anchor.py survives)")
@@ -1270,6 +1429,8 @@ def main():
     uniform.add_argument("--sub", type=int, default=0)
     uniform.add_argument("--height", type=int, default=4)
     uniform.add_argument("--terrain-newline", choices=("lf", "crlf"), default="lf")
+    uniform.add_argument("--map-encoding", choices=vm.TERRAIN_STYLES, default="fa2",
+                         help="[IsoMapPack5] writer: fa2 (default) or legacy")
     uniform.set_defaults(func=cmd_uniform)
 
     audit = sub.add_parser(
@@ -1302,8 +1463,31 @@ def main():
     info.set_defaults(func=cmd_info)
 
     args = parser.parse_args()
-    args.func(args)
+    try:
+        args.func(args)
+    except OSError as exc:
+        # A path is user input, not a crash: classify the common OSErrors, print
+        # the resolved absolute path and how relative paths were resolved, and
+        # exit 2 without a traceback.  Windows reports opening a directory as
+        # PermissionError, so isdir() is checked first to say "it is a folder".
+        filename = getattr(exc, "filename", None)
+        shown = os.path.abspath(filename) if filename else str(exc)
+        if (filename and os.path.isdir(filename)) or isinstance(exc, IsADirectoryError):
+            reason = "该路径是目录，不是文件"
+        elif isinstance(exc, NotADirectoryError):
+            reason = "路径中的某一级不是目录"
+        elif isinstance(exc, FileNotFoundError):
+            reason = "文件不存在（或输出目录不存在）"
+        elif isinstance(exc, PermissionError):
+            reason = "没有读/写权限"
+        else:
+            reason = "I/O 错误：%s" % exc
+        print("错误：%s：%s" % (reason, shown), file=sys.stderr)
+        print("提示：相对路径按当前目录解析（cwd: %s）" % os.getcwd(),
+              file=sys.stderr)
+        return 2
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

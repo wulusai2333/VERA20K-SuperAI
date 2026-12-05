@@ -8,7 +8,7 @@
 ## 1. 目标
 
 - 用**纯净官方** `rulesmd.ini` / `aimd.ini` / `artmd.ini` / `mpmodesmd.ini`
-  （`F:\Games\red2`）生成独立模组 `mod/MassSkirmish`，不改 VERA20k 二进制。
+  （`<red2 数据目录>`）生成独立模组 `mod/MassSkirmish`，不改 VERA20k 二进制。
 - **已经移除** `GACNST/NACNST/YACNST`、`AMCV/SMCV/PCV` 和 6 个超武上的 `BuildLimit`：
   VERA20k 的 AI 工厂不执行它，它实际只限制玩家侧边栏。
 - `GACNST/NACNST/YACNST` 保持 **`AIBuildThis=yes`**：这是 AI 基地计划的 `BuildConst` 种子。
@@ -26,16 +26,16 @@
 
 ```powershell
 # 生成 Stage 1（默认 4 厂 / 每类 3 超武计划目标）
-python tools/build_mass_skirmish.py --rules-dir F:\Games\red2 --out mod\MassSkirmish --profile stage1
+python tools/build_mass_skirmish.py --rules-dir <red2 数据目录> --out mod\MassSkirmish --profile stage1
 
 # 生成 max 计划目标（20 厂 / 每类 20 超武）
-python tools/build_mass_skirmish.py --rules-dir F:\Games\red2 --out mod\MassSkirmish --profile max
+python tools/build_mass_skirmish.py --rules-dir <red2 数据目录> --out mod\MassSkirmish --profile max
 
 # 安装（不切换 config.toml 的激活 mod）
-python tools/install.py --game-dir F:\Games\VERA20K --mod MassSkirmish --no-maps
+python tools/install.py --game-dir <游戏目录> --mod MassSkirmish --no-maps
 
 # 单图无头校验
-python tools/check.py --game-dir F:\Games\VERA20K --mod MassSkirmish --only-map SuperAI-IceLake-120-NoOre.yrm
+python tools/check.py --game-dir <游戏目录> --mod MassSkirmish --only-map SuperAI-IceLake-120-NoOre.yrm
 ```
 
 `mod/MassSkirmish/build-report.txt` 记录参数、计数、断言和 SHA256；重复构建应逐字节一致。

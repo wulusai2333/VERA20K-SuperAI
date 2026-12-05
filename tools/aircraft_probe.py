@@ -33,8 +33,9 @@ import subprocess
 import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-DEFAULT_GAME_DIR = r"F:\Games\VERA20K"
-DEFAULT_CONTRACT = r"F:\Games\VERA20K-src\src\app\diagnostics\tactical_capture\contract.v2.json"
+#: 本机路径不进仓库：默认从环境变量取，缺了就必须由 --game-dir / --contract 显式给。
+DEFAULT_GAME_DIR = os.environ.get("VERA20K_DIR", "")
+DEFAULT_CONTRACT = os.environ.get("VERA20K_CONTRACT", "")
 DEFAULT_MAP = os.path.join(ROOT, "maps", "SuperAI-IceLake-1v7-NoOre.yrm")
 
 #: Aircraft worth watching on the mass-skirmish maps.  ``ORCA``/``BEAG`` are the
@@ -560,6 +561,11 @@ def main() -> int:
     variant.set_defaults(func=cmd_make_variant)
 
     args = parser.parse_args()
+    if args.command == "run":
+        if not args.game_dir:
+            parser.error("run needs --game-dir (or set VERA20K_DIR)")
+        if not args.contract:
+            parser.error("run needs --contract (or set VERA20K_CONTRACT)")
     return args.func(args)
 
 

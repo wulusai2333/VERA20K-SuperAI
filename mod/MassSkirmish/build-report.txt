@@ -1,7 +1,7 @@
 MassSkirmish build report
 profile=stage1 max_bases=1 sw_copies=3
 lightning_concurrency=20
-rules_dir=F:\Games\red2
+rules_dir=red2
 
 profile='stage1'
 max_bases=1

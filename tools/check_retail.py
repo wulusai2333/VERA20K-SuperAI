@@ -7,7 +7,7 @@ retail section.  What is protected is the retail data itself
 sections and our registry rows are ours to rename or delete.
 
 So the comparison is retail-vs-built, and every deviation has to be listed in the
-two allowlists below (which are the machine-readable copy of the registry in
+three allowlists below (which are the machine-readable copy of the registry in
 ``docs/boundaries-and-lessons.md``).  Anything else fails the build.
 """
 
@@ -27,21 +27,41 @@ RETAIL_VALUE_EDITS = {
         "minimumaidefensiveteams", "multiplayeraicm",
         "targetdistancecoefficientdefault", "teamdelays", "totalaiteamcap",
         "usemindefenserule",
+        # Sidebar queue depth: the requested 29 -> 99 for the player's build bar
+        # (tools/build_mass_skirmish.py).
+        "maximumqueuedobjects",
+        # Base-plan defence node counts: the documented base-growth knob;
+        # edit_rules() writes 10,10,10 (tools/build_mass_skirmish.py:311-313;
+        # docs/ai-tuning-playbook.md §7.12).
+        "alliedbasedefensecounts", "sovietbasedefensecounts",
+        "thirdbasedefensecounts",
     },
     "AI": {"airstriplimit", "airstripratio", "computerbasedefenseresponse", "paranoid"},
     "GADEPT": {"aibuildthis"},
     "NADEPT": {"aibuildthis"},
     "YADEPT": {"aibuildthis"},
+    # The tank bunker is the only building action 61 can enter; retail keeps it
+    # out of the base plan with AIBuildThis=no.  edit_rules() flips it on
+    # (tools/build_mass_skirmish.py:345-347) and asserts the value at :437.
+    "NATBNK": {"aibuildthis"},
     # The Korean airfield clone is a new TYPE, but the two airport-bound aircraft
     # must list it in their (retail) `Dock=` or it is a pad they cannot land on.
     "ORCA": {"dock"},
     "BEAG": {"dock"},
 }
 
+#: The four auto-fire keys every superweapon building gets in this mod.  The
+#: two targeting-constrained buildings (GACSPH, NAIRON) add keys on top.
+_SW_AUTOFIRE = {"sw.aitargeting", "sw.allowai", "sw.autofire", "sw.useaitargeting"}
+
 #: Retail sections where we may *add* keys without touching any existing value.
 RETAIL_KEY_ADDITIONS = {
     "General": {"aiaircraftlocalthreat", "aifriendlydistance", "ainearestenemy",
-                "aimassteamphase"},
+                "aimassteamphase",
+                # VERA extension: retail keeps one Lightning Storm at a time;
+                # edit_rules() adds the concurrency cap
+                # (tools/build_mass_skirmish.py:302-309).
+                "lightningstormmaxconcurrent"},
     # The Kirov is the only retail aircraft without a guard radius; the VERA
     # local-threat pass needs one on the aircraft it applies to.
     "ZEP": {"guardrange"},
@@ -55,10 +75,26 @@ RETAIL_KEY_ADDITIONS = {
     # without this the USA keeps exactly four pads.
     "GAAIRC": {"aibuildcounts"}, "AMRADR": {"aibuildcounts"},
     "GTGCAN": {"aibuildcounts"},
+    # VERA20K reads the AI auto-fire keys on the *building* that grants the
+    # superweapon, so build_mass_skirmish writes them on these six retail
+    # buildings (tools/build_mass_skirmish.py:356-376).  The retail *Special*
+    # sections stay untouched for this mod.
+    "NAMISL": {"aibuildcounts"} | _SW_AUTOFIRE,
+    "GAWEAT": {"aibuildcounts"} | _SW_AUTOFIRE,
+    "YAPPET": {"aibuildcounts"} | _SW_AUTOFIRE,
+    "YAGNTC": {"aibuildcounts"} | _SW_AUTOFIRE,
+    "GACSPH": {"aibuildcounts", "sw.airequirestarget",
+               "sw.aitargeting.constraints", "sw.aitargeting.preference"}
+              | _SW_AUTOFIRE,
+    "NAIRON": {"aibuildcounts", "sw.affectshouse", "sw.airequirestarget",
+               "sw.airequireshouse", "sw.aitargeting.constraints",
+               "sw.aitargeting.preference"} | _SW_AUTOFIRE,
     "GAREFN": {"producecashamount", "producecashdelay"},
     "NAREFN": {"producecashamount", "producecashdelay"},
     "YAREFN": {"producecashamount", "producecashdelay"},
-    # Retail superweapons: AI auto-fire keys (no retail key is changed).
+    # Legacy build_mod.py pipeline (mod/SuperAI) writes the same AI auto-fire
+    # keys on the retail *Special* sections; MassSkirmish writes them on the
+    # granting building above.  Both builds share this file, so both stay.
     "NukeSpecial": {"sw.aitargeting", "sw.allowai", "sw.allowplayer", "sw.autofire",
                     "sw.requirestarget", "sw.useaitargeting"},
     "IronCurtainSpecial": {"sw.affectshouse", "sw.affectstarget", "sw.airequirestarget",
@@ -75,6 +111,19 @@ RETAIL_KEY_ADDITIONS = {
                                 "sw.autofire", "sw.requirestarget", "sw.useaitargeting"},
     "GeneticConverterSpecial": {"sw.aitargeting", "sw.allowai", "sw.allowplayer",
                                 "sw.autofire", "sw.requirestarget", "sw.useaitargeting"},
+}
+
+#: Retail keys the builder deliberately deletes and asserts stay gone.  Only the
+#: six superweapon ``BuildLimit`` rows: VERA20K's AI factory ignores the key, so
+#: it only capped the human sidebar (tools/build_mass_skirmish.py:356-360, with
+#: the must-be-gone assertions at :427-431).  Every other removal is drift.
+RETAIL_KEY_REMOVALS = {
+    "GACSPH": {"buildlimit"},
+    "GAWEAT": {"buildlimit"},
+    "NAIRON": {"buildlimit"},
+    "NAMISL": {"buildlimit"},
+    "YAGNTC": {"buildlimit"},
+    "YAPPET": {"buildlimit"},
 }
 
 #: Registries where new rows may only be appended (numeric keys above retail's max).
@@ -143,6 +192,8 @@ def check(retail: dict[str, dict[str, str]], built: dict[str, dict[str, str]]) -
         problems.append("%s: key %r was added to a retail section and is not in the "
                         "allowlist" % (name, key))
     for name, key in result["key_removals"]:
+        if key in RETAIL_KEY_REMOVALS.get(name, set()):
+            continue
         problems.append("%s: retail key %r was removed" % (name, key))
     return problems
 
@@ -170,8 +221,45 @@ def main(argv: list[str]) -> int:
         bad2 = dict(ok)
         bad2["General"] = dict(ok["General"], maxspeed="12")
         assert check(retail, bad2), "an unregistered added key must be rejected"
-        bad3 = dict(ok)
-        bad3["VehicleTypes"] = {"1": "MTNK"}  # lost a retail row
+        # Removals: the six superweapon BuildLimit deletions are intentional;
+        # every other removal must be rejected.
+        retail_sw = dict(retail)
+        retail_sw["NAMISL"] = {"buildlimit": "1"}
+        built_sw = dict(ok)
+        built_sw["NAMISL"] = {}
+        assert not check(retail_sw, built_sw), check(retail_sw, built_sw)
+
+        # The whitelist is per key+section: losing any other key in the same
+        # section is still a removal.
+        retail_sw_all = dict(retail)
+        retail_sw_all["GACSPH"] = {"buildlimit": "1", "cost": "2000"}
+        built_sw_all = dict(ok)
+        built_sw_all["GACSPH"] = {}
+        problems = check(retail_sw_all, built_sw_all)
+        assert any("'cost'" in problem for problem in problems), problems
+        assert not any("'buildlimit'" in problem for problem in problems), problems
+
+        # ... and a BuildLimit outside the six superweapon buildings is not.
+        retail_other = dict(retail)
+        retail_other["GAPILE"] = {"buildlimit": "1"}
+        built_other = dict(ok)
+        built_other["GAPILE"] = {}
+        problems = check(retail_other, built_other)
+        assert any("'buildlimit'" in problem for problem in problems), problems
+
+        bad4 = dict(ok)
+        bad4["General"] = {k: v for k, v in ok["General"].items()
+                           if k != "teamdelays"}
+        assert check(retail, bad4), "an unlisted removal must be rejected"
+
+        # A retail registry row lost from the build must be a removal (the case
+        # the old bad3 fixture meant to cover); appending above retail's max is
+        # still allowed.
+        lost_row = dict(ok)
+        lost_row["VehicleTypes"] = {"85": "ZAINukeGunship"}
+        problems = check(retail, lost_row)
+        assert any("VehicleTypes" in problem and "'1'" in problem
+                   for problem in problems), problems
         print("selftest OK")
         return 0
 
@@ -183,11 +271,17 @@ def main(argv: list[str]) -> int:
     built = parse_ini(os.path.join(args.mod_dir, "rulesmd.ini"))
     problems = check(retail, built)
     result = diff_retail(retail, built)
+    drift_values = sum(1 for name, key in result["value_changes"]
+                       if key not in RETAIL_VALUE_EDITS.get(name, set()))
+    drift_removals = sum(1 for name, key in result["key_removals"]
+                         if key not in RETAIL_KEY_REMOVALS.get(name, set()))
     if problems:
         for line in problems[:12]:
             print("RETAIL VIOLATION: %s" % line)
         print("%d violation(s); add them to tools/check_retail.py only after the "
               "change was explicitly requested and registered" % len(problems))
+        print("red2 drift: %d values, %d removals, not allowlisted"
+              % (drift_values, drift_removals))
         return 1
     if not args.quiet:
         print("retail diff OK: %d allowed value edits, %d allowed key additions, "

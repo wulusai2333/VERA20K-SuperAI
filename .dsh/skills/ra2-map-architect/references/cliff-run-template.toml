@@ -1,0 +1,121 @@
+# Cliff-run and ramp templates for repair_terrain.py -- machine-readable.
+#
+# PROVENANCE: every cell below was read out of a real, already-working map and is
+# reproduced verbatim (tile, sub, z).  Nothing here is synthesised.
+#   source_map = maps/SuperAI-IceLake-1v7.yrm  (SNOW theatre)
+#   lip        = its southern terrace edge, rows y=48 (top, z=5) and y=49 (face, z=1)
+#   ramp       = the slope cut into that terrace, x=176..184, y=44..47
+#
+# WHAT THIS PROVES: the two-row lip can be extended to any length, because its
+# middle is strictly period 2 on x (odd x -> .0/.2, even x -> .1/.3) and the ends
+# are cap pieces.  The cells below are the evidence for that rule.
+# IT DOES NOT PROVE walkability, rendering or that a stamped run looks right in
+# game -- that still needs an observation in the engine.  Treat it as data, not
+# as a guarantee.
+#
+# WHY THE LIP IS TWO ROWS: the cliff art spans the plateau's southernmost row
+# (top piece, z=5) and the ground row immediately south of it (face piece, z=1).
+# Writing only one of the two leaves a step with no face -- the "black hole" that
+# made the x2 upscale look broken.
+
+schema = 1
+
+[meta]
+source_map = "maps/SuperAI-IceLake-1v7.yrm"
+theater = "snow"
+lip_rows = [48, 49]
+ramp_window = [176, 44, 184, 47]
+notes = "0 is the theatre's ClearTile; sub is the block-internal slot, so cells must be written verbatim."
+
+# ---------------------------------------------------------------------- lip
+[lip]
+# top row = the plateau's southernmost row (z=5); face row = the ground row one
+# step south (z=1).  repair_terrain.py writes top at y-1 and face at y.
+top_z = 5
+face_z = 1
+
+# The literal donor run, x=147..161.  Index 0 is the left cap start.
+left_cap_len = 6      # x=147..152, individual pieces (901/903/903/902/902/905)
+period = 2            # x=153..160 repeat; the rule below must reproduce these
+right_cap_len = 1     # x=161, the run's far end piece
+
+# Middle-period rule, written out because it is the whole trick: from x=153 on,
+# odd x carries sub .0 (top) / .2 (face), even x carries .1 / .3.
+period_tile = 904
+period_rule = "top: odd x -> sub 0, even x -> sub 1; face: odd x -> sub 2, even x -> sub 3"
+
+# [x, tile, sub, z] read straight off the donor.
+top_cells = [
+  [147, 901, 3, 5],
+  [148, 903, 0, 5],
+  [149, 903, 1, 5],
+  [150, 902, 0, 5],
+  [151, 902, 1, 5],
+  [152, 905, 0, 5],
+  [153, 904, 0, 5],
+  [154, 904, 1, 5],
+  [155, 904, 0, 5],
+  [156, 904, 1, 5],
+  [157, 904, 0, 5],
+  [158, 904, 1, 5],
+  [159, 904, 0, 5],
+  [160, 904, 1, 5],
+  [161, 900, 0, 5],
+]
+face_cells = [
+  [147, 901, 5, 1],
+  [148, 903, 2, 1],
+  [149, 903, 3, 1],
+  [150, 902, 2, 1],
+  [151, 902, 3, 1],
+  [152, 905, 1, 1],
+  [153, 904, 2, 1],
+  [154, 904, 3, 1],
+  [155, 904, 2, 1],
+  [156, 904, 3, 1],
+  [157, 904, 2, 1],
+  [158, 904, 3, 1],
+  [159, 904, 2, 1],
+  [160, 904, 3, 1],
+  [161, 900, 2, 1],
+]
+
+# --------------------------------------------------------------------- ramp
+[ramp]
+# A 9-wide x 4-row unit, stamped so that its bottom row sits on the ground row
+# (z=1) and its top row is one step below the plateau.  The donor's own profile:
+#   y=44  z=4   (top of the slope)
+#   y=45  z=3
+#   y=46  z=2
+#   y=47  z=1   (bottom, flush with the ground)
+# The plateau row above (donor y=43) and the ground row below (donor y=48) are
+# left as ordinary ground; repair_terrain.py writes ClearTile on the ground row
+# inside the opening because the cliff face is removed there.
+width = 9
+rows = 4
+# ``profile`` is the WALKABLE CHANNEL only -- cells dx=2..6, one level per row.
+# It is NOT the whole row: the flanking columns (dx 0..1 and 7..8) carry the
+# slope's side blocks, whose z jumps 5 -> 1 in one step (that is the cliff face
+# the opening is cut into).  Do not assert "every cell in the row is profile[dy]"
+# and do not assert |dz|==1 on the flanking columns; assert cell-by-cell equality
+# with ``cells`` instead, and the 1-level rule on dx=2..6 only.
+profile = [4, 3, 2, 1]
+
+# [dx, dy, tile, sub, z]; dx 0..8 west->east, dy 0..3 north->south, z absolute.
+cells = [
+  [0, 0, 703, 0, 5], [1, 0, 878, 1, 4], [2, 0, 878, 2, 4], [3, 0, 374, 0, 4],
+  [4, 0, 374, 1, 4], [5, 0, 32, 0, 4], [6, 0, 385, 0, 4], [7, 0, 385, 1, 4],
+  [8, 0, 0, 0, 5],
+
+  [0, 1, 878, 3, 5], [1, 1, 878, 4, 4], [2, 1, 878, 5, 3], [3, 1, 374, 0, 3],
+  [4, 1, 374, 1, 3], [5, 1, 32, 0, 3], [6, 1, 385, 3, 3], [7, 1, 385, 4, 4],
+  [8, 1, 385, 5, 5],
+
+  [0, 2, 878, 6, 1], [1, 2, 878, 7, 1], [2, 2, 878, 8, 2], [3, 2, 374, 0, 2],
+  [4, 2, 374, 1, 2], [5, 2, 32, 0, 2], [6, 2, 385, 6, 2], [7, 2, 385, 7, 1],
+  [8, 2, 385, 8, 1],
+
+  [0, 3, 0, 0, 1], [1, 3, 878, 10, 1], [2, 3, 878, 11, 1], [3, 3, 374, 0, 1],
+  [4, 3, 374, 1, 1], [5, 3, 32, 0, 1], [6, 3, 385, 9, 1], [7, 3, 385, 10, 1],
+  [8, 3, 0, 0, 1],
+]

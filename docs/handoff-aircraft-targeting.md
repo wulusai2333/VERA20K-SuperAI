@@ -30,7 +30,7 @@
 | --- | --- |
 | 场景 | `SuperAI-FlatSnow-120-Center`，119 家电脑分 3 队（队伍=同盟），玩家在正中、周围 60 格空场 |
 | 观测 | 飞机（`ORCA`/`BEAG`）、基洛夫（`ZEP`）等**经常把几十~上百格外的对象设为攻击对象**；只有肉眼观测，**没有捕获证据** |
-| 已装 exe | `F:\Games\VERA20K\vera20k.exe` 110,343,680 B / 2026-11-27 15:15 / SHA256 `FC86A5E4F8B42A168F089736E77767B597E42CC7C6D267CCFEA846DCC4460E9F`（= `VERA20K-src` HEAD `46edc7275` + 本轮 `AIMassTeamPhase` 补丁，`cargo build --release`） |
+| 已装 exe | `<游戏目录>\vera20k.exe` 110,343,680 B / 2026-11-27 15:15 / SHA256 `FC86A5E4F8B42A168F089736E77767B597E42CC7C6D267CCFEA846DCC4460E9F`（= `VERA20K-src` HEAD `46edc7275` + 本轮 `AIMassTeamPhase` 补丁，`cargo build --release`） |
 | 已装模组 | `config.toml` `mod = "MassSkirmish"`；`Mods/MassSkirmish/rulesmd.ini` 与仓库逐字节一致（`CFE9F431…`），含 `AINearestEnemy=yes`(:292)、`AIMassTeamPhase=yes`(:293) |
 | 已装地图 | `Maps/SuperAI-FlatSnow-120-Center.yrm` 269,061 B / SHA256 `71F050C8…` |
 | git | `cb8773f` + 17 个已改未提交（本轮文档/工具/地图/模组）、7 个未跟踪（11-26/27 的 handoff 与工具） |
@@ -150,7 +150,7 @@
   > 注意：**图外**建筑不进 `HouseTracking`/`game_alive` 判定，实机仍会判负；预置建筑 owner
   > 不能写 `Americans`（会被 `Skipping map Techno ... before constructor resolution` 丢弃），
   > 所以写成 `Neutral` 预置 + 0 秒 action `14`（换 owner，目标 `4475`=`player-at-slot-0`）
-  > 转给观战者。8 张观战图已删除 `IronCurtain`/`IronCurtainStart`；
+  > 转给观战者。9 张观战图已删除 `IronCurtain`/`IronCurtainStart`；
   > `build_maps.py --triggers full` 默认不再加永久铁幕（旧行为需显式 `--iron-curtain`）。
   > 因此观战者基地不再是 46 打不动的目标，飞机不会再锁在铁幕基地上盘旋；基地被打掉后靠
   > `ZAIKEEP` 继续观战。**不要把 anchor 放图外**，也不要再把预置 owner 写成 `Americans`。
@@ -259,10 +259,10 @@ python tools\aircraft_probe.py run --out "$env:TEMP\vera-air-1" `
 python tools\aircraft_probe.py summary "$env:TEMP\vera-air-1"   # → summary.txt + timeline.csv（逐机 sorties / mission 变化 / KIA）
 
 # 户级选敌（与本问题无关，但每局都该跑一次，排除「又被户级敌人误导」）
-python tools\build_maps.py audit --src maps\SuperAI-FlatSnow-120-Center.yrm --setups "F:\Games\VERA20K\SkirmishSetups.ini"
+python tools\build_maps.py audit --src maps\SuperAI-FlatSnow-120-Center.yrm --setups "<游戏目录>\SkirmishSetups.ini"
 
 # 规则/模组/地图能否加载
-python tools\check.py --game-dir F:\Games\VERA20K --mod MassSkirmish
+python tools\check.py --game-dir <游戏目录> --mod MassSkirmish
 ```
 
 硬限制（踩过）：
@@ -295,7 +295,7 @@ python tools\check.py --game-dir F:\Games\VERA20K --mod MassSkirmish
    半径内没有候选时它只能二选一 —— 保留远目标，或者空手；而 `GuardRange` 对飞机根本不参与任何判定。
 2. 同一空中队**不同时**奔同一个远处建筑（除非脚本明确要求集结）；
 3. 被远处防空命中后，飞机**不会**长期锁着那个攻击者兜圈（或明确记录这是有意的零售行为）；
-4. `python tools\check.py --game-dir F:\Games\VERA20K --mod MassSkirmish` 8 张图全过（实测 8 张，不是 7 张）；
+4. `python tools\check.py --game-dir <游戏目录> --mod MassSkirmish` 9 张图全过（实测 9 张）；
 5. 若动了规则：`mod/*/build-report.txt` 的 SHA 与产物一致，`tools/check_retail.py` 无新增违规。
 
 ## 9. 不要做的事 / 开放问题

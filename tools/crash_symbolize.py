@@ -303,8 +303,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--dump", required=True)
-    parser.add_argument("--exe", default=r"F:\Games\VERA20K\vera20k.exe")
-    parser.add_argument("--pdb-dir", default=r"F:\Games\VERA20K-src\target\release")
+    parser.add_argument("--exe", default=os.environ.get("VERA20K_EXE", ""))
+    parser.add_argument("--pdb-dir", default=os.environ.get("VERA20K_PDB_DIR", ""))
     parser.add_argument("--top", type=int, default=12,
                         help="how many repeated stack addresses to symbolize")
     parser.add_argument("--stack-order", type=int, default=0,
@@ -312,6 +312,8 @@ def main() -> int:
     parser.add_argument("--exact", action="store_true",
                         help="bracket candidate addresses between enumerated symbols")
     args = parser.parse_args()
+    if not args.exe:
+        raise SystemExit("--exe is required (or set VERA20K_EXE)")
 
     with open(args.dump, "rb") as handle:
         buf = handle.read()
@@ -339,8 +341,11 @@ def main() -> int:
               % registers)
         print("            rsp=0x%(rsp)X rip=0x%(rip)X" % registers)
 
-    symbols = Symbols(args.exe, os.pathsep.join(
-        [os.path.dirname(os.path.abspath(args.exe)), os.path.abspath(args.pdb_dir)]))
+    # --pdb-dir 可省：缺省时只用 exe 同目录（PDB 与它放在一起的常规布局）。
+    symbol_paths = [os.path.dirname(os.path.abspath(args.exe))]
+    if args.pdb_dir:
+        symbol_paths.append(os.path.abspath(args.pdb_dir))
+    symbols = Symbols(args.exe, os.pathsep.join(symbol_paths))
     for module in modules:
         if module["name"].lower().endswith("vera20k.exe"):
             symbols.load(module["base"], module["size"], args.exe)

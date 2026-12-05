@@ -6,8 +6,10 @@ starts from the retail ``aimd.ini`` and only applies the transforms below.
 """
 from __future__ import annotations
 
+import argparse
 import re
 import struct
+import sys
 from collections import OrderedDict
 
 HEADER_RE = re.compile(r"^\[([^\]]+)\]\s*(?:;.*)?$")
@@ -2758,3 +2760,24 @@ def set_air_pads(pads: int) -> None:
 def set_rules_air(air: dict[str, bool]) -> None:
     global _RULES_AIR
     _RULES_AIR = air
+
+
+def main(argv=None) -> int:
+    """Explain that this module is a library, not a standalone build command.
+
+    ``build_mass_skirmish.py`` imports this file and calls ``build_aimd``; there
+    is nothing to build from here, and a silent exit 0 on ``--help``/no args
+    would look like a successful run.
+    """
+    parser = argparse.ArgumentParser(
+        prog="mass_skirmish_aimd.py",
+        description="本文件被 build_mass_skirmish.py 作为库导入，"
+                    "不提供独立构建命令。构建默认模组请用："
+                    "python tools/build_mass_skirmish.py --help")
+    parser.parse_args(argv)
+    parser.print_help(sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

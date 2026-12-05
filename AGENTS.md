@@ -1,18 +1,18 @@
 # AGENTS.md — VERA20K-SuperAI
 
 > 面向 AI 编程/任务代理：只写「代码里一眼看不出、猜错就出事」的约定。
-> 设计细节按 §7 指针展开，不要凭印象改 AI 数据。最后更新：2026-11-29。
+> 设计细节按 §7 指针展开，不要凭印象改 AI 数据。最后更新：2026-12-01。
 
 ## 1. 项目概览
 
 - **是什么**：VERA20K（YR 开源重制引擎）的观战混战模组。默认模组是 `mod/MassSkirmish`
-  （Stage 1，纯净官方 INI 由脚本生成），配 `maps/` 下 8 张 `SuperAI-*.yrm` 观战/混战图。
+  （Stage 1，纯净官方 INI 由脚本生成），配 `maps/` 下 9 张 `SuperAI-*.yrm` 观战/混战图。
   只追求「多 AI 交火热闹、胶着、有翻盘」的观感，不追求胜率或微操最优；理念见 `docs/philosophy.md`。
 - **地图命名**：地图文件名与游戏内显示名都是 `Super AI …`，是历史命名，与旧的调参模组无依赖关系。
 - **目录**（工作目录 = 仓库根）：
   - `mod/MassSkirmish/` —— 默认模组；其中的 `*.ini` 是生成物，不是手写源。
   - `mod/SuperAI/` —— 历史调参模组（另一条管线，本模组不依赖；改默认模组时不要动它）。
-  - `maps/` —— 8 张 `.yrm`；`tools/` —— 生成器、验算器、构建/安装/检查、地图工具。
+  - `maps/` —— 9 张 `.yrm`；`tools/` —— 生成器、验算器、构建/安装/检查、地图工具。
   - `docs/` —— 设计、阶梯、构建、安装、排障、交接；`.research_ra2_ai/` —— 调研与实现记录（只读参考）。
 - **数据流（改 AI 必看）**：
   `tools/team_ladders.toml`（设计唯一源）→ `tools/mass_skirmish_aimd.py`（生成器）
@@ -29,6 +29,7 @@ PowerShell、仓库根执行。引擎与零售数据都不在本仓库：引擎�
   `python tools/build_mass_skirmish.py --rules-dir "<YR 数据目录>" --out mod/MassSkirmish --profile stage1`
 - 设计门禁：`python tools/check_team_ladders.py --strict`
 - 设计 vs 产物门禁：`python tools/check_team_ladders.py --aimd mod/MassSkirmish/aimd.ini --strict`
+- 静态结构门禁（地图/INI/aimd）：`python tools/check_ini.py --fail-on error <目标>`（地图加 `--profile map`，aimd 加 `--profile aimd`）
 - 生成阶梯表（贴进文档用）：`python tools/check_team_ladders.py --markdown`
 - 安装前备份 → 安装：
   `Copy-Item -Recurse "<游戏目录>/Mods/MassSkirmish" "<游戏目录>/Mods/MassSkirmish.bak-<时间戳>"`
@@ -61,12 +62,13 @@ PowerShell、仓库根执行。引擎与零售数据都不在本仓库：引擎�
 3. `python tools/check_team_ladders.py --aimd mod/MassSkirmish/aimd.ini --strict` → `error 0`
    （这是唯一能抓住「设计 vs 产物」错位的门禁）
 4. 备份 → 安装 → `check.py --only-map …` → `all maps OK`
+5. 静态结构门禁：`python tools/check_ini.py --fail-on error <目标>`（地图 `--profile map`，aimd `--profile aimd`）
 
 - 新增/修改队伍：必须同时进 TOML 与生成器，并过 `--aimd`。
 - **不许把「门禁绿」当「实机验证」**：120 AI 实机（出动率、停机位、帧率/CPU）与 Stage 2 观感都还没做，
   不要在文档或汇报里写成「已验证」。
-- 改 README 里的地图数/校验数字前，先按 `maps/` 与 `build-report.txt` 核对
-  （README 现有「7 张」与 8 个文件不一致，属已知待订正，别照抄）。
+- 改 README 里的地图数/校验数字前，先按 `maps/` 与 `build-report.txt` 核对：
+  地图数以 `maps/*.yrm` 为准（当前 9 张），改计数前先核对。
 
 ## 5. 红线（Don'ts）
 
@@ -115,5 +117,8 @@ AI 超建自动升档，正常座数区间内不出空档、也不会同一档�
 | 构建 / 安装 / 排障 | [`docs/build.md`](docs/build.md)、[`docs/install.md`](docs/install.md)、[`docs/troubleshooting.md`](docs/troubleshooting.md) |
 | 设计取舍与理念 | [`docs/philosophy.md`](docs/philosophy.md)、[`docs/mass-skirmish-design.md`](docs/mass-skirmish-design.md)、[`docs/ai-design.md`](docs/ai-design.md) |
 | 当前状态与待办 | [`docs/handoff-team-reorg.md`](docs/handoff-team-reorg.md) |
+| 地图地形能力（边缘格式化 / 放大图修复 / 崖坡移植；直绘崖与方形岛已搁置） | [`docs/handoff-terrain-2026-12-03.md`](docs/handoff-terrain-2026-12-03.md) |
 | 地图格式 | [`docs/map-format.md`](docs/map-format.md) |
+| 判断「这事能不能做」/ 不要许愿 | [`docs/skill-capability-boundaries.md`](docs/skill-capability-boundaries.md) |
 | 历史证据 | [`CHANGELOG.md`](CHANGELOG.md)、`.research_ra2_ai/` |
+| 查/改 YR 与 VERA20K INI | [`.dsh/skills/ra2-yr-vera20k-ini/SKILL.md`](.dsh/skills/ra2-yr-vera20k-ini/SKILL.md) |

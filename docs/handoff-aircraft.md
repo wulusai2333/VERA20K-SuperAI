@@ -13,13 +13,13 @@
 
 | 项 | 值 |
 | --- | --- |
-| 仓库 | `F:\Games\VERA20K-SuperAI` |
+| 仓库 | `<本仓库>` |
 | 分支 | `feat/mass-skirmish-ai` |
 | HEAD | `1ee5c25`（MassSkirmish 改动尚未提交） |
-| 游戏目录 | `F:\Games\VERA20K` |
+| 游戏目录 | `<游戏目录>` |
 | 活动 mod | `Mass Skirmish AI 0.1.0` |
 | `config.toml` | `mod = "MassSkirmish"` |
-| 规则源 | `F:\Games\red2`（纯官方 YR INI） |
+| 规则源 | `<red2 数据目录>`（纯官方 YR INI） |
 | 引擎 | VERA20k 0.4.1；Ares 开启；NPatch/Phobos/VeraX **编译期关闭** |
 
 当前 MassSkirmish 已生效的关键参数：
@@ -36,9 +36,9 @@
 构建/安装/校验：
 
 ```powershell
-python tools/build_mass_skirmish.py --rules-dir F:\Games\red2 --out mod\MassSkirmish --profile stage1
-python tools/install.py --game-dir F:\Games\VERA20K --mod MassSkirmish --no-maps
-python tools/check.py --game-dir F:\Games\VERA20K --mod MassSkirmish --only-map SuperAI-IceLake-120-NoOre.yrm
+python tools/build_mass_skirmish.py --rules-dir <red2 数据目录> --out mod\MassSkirmish --profile stage1
+python tools/install.py --game-dir <游戏目录> --mod MassSkirmish --no-maps
+python tools/check.py --game-dir <游戏目录> --mod MassSkirmish --only-map SuperAI-IceLake-120-NoOre.yrm
 ```
 
 `mod/MassSkirmish/build-report.txt` 记录当前计数；当前是 TF=134 / Team=165 / Script=89 /
@@ -87,7 +87,7 @@ Trigger=182，20 支纯空队被提升，混合 TF 仅运输队 `0617909C-G`。
   MCV/超武队；**目前没有检查 `Full`、`Ammo`、`Burst`、机场 pads 数量的一致性**。
 - `mod/MassSkirmish/aimd.ini`：生成后的 TeamTypes/TaskForces。
 - `docs/mass-skirmish-design.md` §3.4：当前设计说明。
-- 零售数据：`F:\Games\red2\rulesmd.ini`
+- 零售数据：`<red2 数据目录>\rulesmd.ini`
   - `[ORCA]` 10577、`[BEAG]` 10742、`[ZEP]` 11206、`[SCHP]` 10867、
     `[JUMPJET]` 3916
   - `[Maverick]` 23146、`[Maverick2]` 23156、`[BlimpBomb]` 22404
@@ -218,8 +218,8 @@ Trigger=182，20 支纯空队被提升，混合 TF 仅运输队 `0617909C-G`。
 ### 5.1 构建/安装
 
 ```powershell
-python tools/build_mass_skirmish.py --rules-dir F:\Games\red2 --out mod\MassSkirmish --profile stage1
-python tools/install.py --game-dir F:\Games\VERA20K --mod MassSkirmish --no-maps
+python tools/build_mass_skirmish.py --rules-dir <red2 数据目录> --out mod\MassSkirmish --profile stage1
+python tools/install.py --game-dir <游戏目录> --mod MassSkirmish --no-maps
 ```
 
 必须**完全退出游戏再启动**；INI 只在启动时读取。
@@ -227,14 +227,14 @@ python tools/install.py --game-dir F:\Games\VERA20K --mod MassSkirmish --no-maps
 ### 5.2 单图检查
 
 ```powershell
-python tools/check.py --game-dir F:\Games\VERA20K --mod MassSkirmish --only-map SuperAI-IceLake-120-NoOre.yrm
+python tools/check.py --game-dir <游戏目录> --mod MassSkirmish --only-map SuperAI-IceLake-120-NoOre.yrm
 ```
 
 期望 `exit 0`、`starts=120`。这只是加载/地图检查，**不验证飞机行为**。
 
 ### 5.3 实机观察
 
-- 日志：`F:\Games\VERA20K\logs\ra2.log`
+- 日志：`<游戏目录>\logs\ra2.log`
 - 当前 `tools/analyze_log.py` **只统计建筑放置**，不统计飞机起飞/投弹/返场；
   不要拿它判断编队或投弹。
 - 下一步应优先补一个**只读**的飞机观测手段（日志解析或调试输出），再调参数；
@@ -304,5 +304,5 @@ python tools/check.py --game-dir F:\Games\VERA20K --mod MassSkirmish --only-map 
 - `docs/mass-skirmish-design.md` — Mass Skirmish 设计说明，§3.4 是空军。
 - `docs/ai-tuning-playbook.md` — §15 空军/防空，§16 停机位硬约束。
 - `docs/ai-design.md` — 空军队伍/空指部设计背景。
-- `F:\Games\VERA20K\logs\ra2.log` — 实机日志。
-- `F:\Games\VERA20K-src\src\sim\aircraft\` — 飞机任务/停机/投弹引擎代码。
+- `<游戏目录>\logs\ra2.log` — 实机日志。
+- `<VERA20K-src>\src\sim\aircraft\` — 飞机任务/停机/投弹引擎代码。

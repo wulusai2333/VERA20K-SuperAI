@@ -1,0 +1,57 @@
+VERA20K-SuperAI
+Copyright (c) 2026 VERA20K-SuperAI contributors
+
+This repository is free software: you can redistribute it and/or modify it
+under the terms of the GNU General Public License, version 3 (see LICENSE),
+together with the additional terms in LEGAL.md. It is distributed in the hope
+that it will be useful, but WITHOUT ANY WARRANTY; without even the implied
+warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU
+General Public License for more details.
+
+SPDX-License-Identifier: GPL-3.0-or-later
+
+---------------------------------------------------------------------------
+Fan-made derivative data
+
+The files under mod/ and maps/ are fan-made derivative data for Command &
+Conquer: Yuri's Revenge. The original game, its rules, artwork, audio and map
+format are the property of their respective rights holders (Westwood Studios /
+Electronic Arts). The renders in previews/ are images of that game artwork,
+produced with the official tools; they are not original art of this project.
+
+This repository contains no original artwork, audio, video or other binary
+game assets: the mod files are plain-text INI data, and the maps are INI
+terrain/trigger data that reference artwork shipped with the game.
+
+These files are provided for non-commercial fan use with a legitimately owned
+copy of the game. Do not sell them, and do not redistribute them as if they
+were original content.
+
+Command & Conquer and Red Alert are trademarks of Electronic Arts Inc. EA has
+not endorsed and does not support this product.
+
+---------------------------------------------------------------------------
+VERA20K
+
+VERA20K is a trademark of Halvor Nikolai Rusten. This repository is not
+affiliated with, endorsed by, or sponsored by VERA20K, its authors or its
+official builds.
+
+VERA20K's engine code and documentation are licensed under the GNU General
+Public License v3.0 plus additional terms; see the upstream LICENSE-GPL and
+LEGAL.md of that project. This repository does not include VERA20K source code
+or documentation text. It keeps a local, gitignored snapshot under
+.dsh/skills/ra2-yr-vera20k-ini/data/ for reference only and invokes official
+VERA20K tools (vera20k, asset, map_render.py, scale_map.py) as external
+programs.
+
+The name "VERA20K-SuperAI" is a truthful description of what this project is:
+an unofficial mod that works with VERA20K. It is not an official VERA20K
+product, and forks must not present themselves as one.
+
+---------------------------------------------------------------------------
+Third-party code
+
+lzokay 2.1.0 (MIT) — LZO compression used by tools/veramap.py to rebuild the
+IsoMapPack5 sections of the maps. It is a build-time/runtime dependency, not
+vendored source; its own license applies to it.

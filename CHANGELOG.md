@@ -2,6 +2,188 @@
 
 本项目在 2026-11-22 从零迭代到 2.0，同日继续到 3.7；以下是可复现的功能节点。
 
+## Unreleased（2026-12-04） — 阶段 4 收口：Skill 去污染、门禁补齐、IceLake-120 DEFERRED
+
+**背景**：Skill 文档积累了大量阶段战报（阶段标题、冻结日期、`.local/`/worktree 路径、v3/v4 跑分），
+`path:line` 引用开始漂移；同时还有三个真实能力缺口（单条触发器追加、战役图触发器校验、对象 tag 闭环）
+和 `check_retail` 的白名单结构缺陷。本轮只做收口与静态验证，**未实机、未安装、未提交**。
+
+**修复与新增**：
+
+- **文档去污染**：3 个 `SKILL.md` 删「阶段 2 实战回灌（2026-12-02）」标题/来源行、`.local/`、worktree、
+  日期、v3/v4 与跑分计数；6 个 `references/*.md` + 3 个 `references/*.toml`
+  清 `.research_ra2_ai` 指针与冻结日期；`cases/` 临时路径改写；`map-objects.md` 的
+  「v3/v4 实机」改为「静态门禁通过，未实机复验」；`docs/map-format.md:279-281` 更正 60/300 的说法。
+  规则文本全部保留（smoke N10–N14 冻结）。
+- **新门禁 `tools/check_skill_refs.py`**：9 条禁词 + `path:line` 界内校验 + canonical 命令断言 + `--selftest`；
+  扫描 30 个文档（26 个 `.md` + 4 个 `.toml`）、1454 条引用，当前 0 violation；禁词已扩到 `references/*.toml`（smoke N22）。
+- **单条触发器**：新增 `veramap.append_trigger` 与 `build_maps.py addtrigger`；只向四段各追加一行，
+  原有行逐字节不变、按段保持 EOL；`--selftest` **38 checks PASS**（含 Basic/Tags 拒绝、动作 80 缺 waypoint）；
+  覆盖 511B/ASCII/重名/重 id/缺航点/TeamType 守卫（smoke N23：`--help` / `--selftest` / dry-run）。
+- **战役图**：`check_triggers.py` 不再要求 `[Header]`，all01t 复跑 `26 triggers / 16 waypoints`、exit 0（smoke N24）。
+- **对象 tag 闭环**：`check_ini --profile map` 新增 `map/object-tag-dangling`（对象行第 7 字段 → `[Tags]`）；
+  9 张图复扫 0 悬空；CLI 覆盖由 smoke **N28** 守住（N25 是 `check_triggers` 的 `map/orphan-tag`，不是同一门禁）。
+- **check_retail**：新增 `RETAIL_KEY_REMOVALS`（只放行 6 个 `*Special BuildLimit`），auto-fire 白名单
+  从「零售不存在的段」改挂到授予超武的建筑段；`*Special` 条目保留并注释旧管线归属。105 → **56**
+  （45 改值 + 11 删除，全部 red2 基线漂移，未白名单）；`--selftest` 恢复「注册表丢行」（`lost_row`）删除路径覆盖。
+- **IceLake-120**：`cmd_ice120` 起点过滤改为 `in_playfield + starts_deployable`，`assert_ice120` 逐点断言；
+  `build_maps` 输入路径按 `OSError` 分型报错。
+- **validate.py**：新增 `--fail-on {error,warn,never}`，默认 `error` 行为不变；A 路径
+  `validate.py unit --fail-on error` exit 0（smoke N27）。
+- **smoke**：41/41 PASS（SKIP 0），git-guard 通过；新增 N22–N28（N28 覆盖 `map/object-tag-dangling`）。
+
+**门禁结果（全部静态，未实机）**：`check_skill_refs` 0 violation；`check_ini` rules/art/aimd 各 0 error，
+9 张图 8 PASS（`SuperAI-IceLake-120-NoOre.yrm` 仍 7 error）；`check_team_ladders --strict` 与 `--aimd --strict`
+均 error 0 / note 3；`verify_data.py` 18 checks PASS。
+
+**DEFERRED — IceLake-120 航点**：旧图 7 error（wp 4/117/118/119）；修复候选 0 error、`assert_map` 14/14，
+候选 SHA256 `61F0D25ED4D0861E2ACB1D40FD3AF6FF05339B9281ABBEFE8F070D88E078FBF8`。因旧图由未提交工具链生成、
+无法逐字节复现，且完整重生成会移动 116 个 AI 起点并把 ZAIKEEP 锚点移入 playfield，需实机验证，本轮**不覆盖**
+`maps/`；证据在 gitignored `.research_ra2_ai/regression/stage4-closeout/icelake120/`。
+
+**残留**：red2 基线漂移 56 条未白名单；Overlay 编码缺失（Desert500 的 404 个 `SROCK01` 挡路不显示）；
+`build_map` 不携带 Structures/Overlay/CellTags/Houses；`--expect` 表达力有限；无单位规格生成 CLI；cwd 未代码统一；
+无图像/像素比对；`addtrigger` 仅 ASCII/单行 ≤511B；2× 放大仍不提供。详见
+[`docs/phase4-closeout.md`](docs/phase4-closeout.md)。
+
+## Unreleased（2026-12-03） — 开源声明改为 GPLv3 + 附加条款（与 VERA20K 引擎同协议）
+
+**背景**：此前自有代码与文档按 MIT 发布，文档里还刻意与上游 GPL 代码保持隔离。现按用户要求，
+把开源声明改成与 `<VERA20K-src>` 相同的协议：**GPLv3 + 项目附加条款**。
+
+**改动**：
+
+- `LICENSE`：换成 GPLv3 全文，与 `<VERA20K-src>\LICENSE-GPL` 文本一致（行尾按本仓库 `.gitattributes` 归一为 LF）。
+- 新增 `LEGAL.md`：附加条款（不得商用、不得误标来源、不授予商标权、联机规则、粉丝数据边界），
+  章节结构对齐上游 `LEGAL.md`，去掉不适用于本仓库的上游第三方代码段（Ares/Phobos/Kratos/art）。
+- 新增 `NOTICE`：版权行、`SPDX-License-Identifier: GPL-3.0-or-later`、粉丝数据/商标/无隶属声明、lzokay MIT。
+- `README.md`：徽章 `license-MIT` → `GPL-3.0-or-later`，「许可」段重写，并注明旧的 MIT 授权对已获得副本仍有效。
+- `tools/build_mass_skirmish.py` 与 `mod/MassSkirmish/mod.ini`、`mod/SuperAI/mod.ini`：`Terms=` 同步改为 GPLv3。
+- `.dsh/skills/ra2-map-architect/references/`：`provenance.md`、`map-economy.md`、`overlay-codec.md`
+  去掉「本仓库 MIT」表述和已失效的 `LICENSE:行号` 引用，改指 `LEGAL.md` 的小节锚点。
+
+**门禁**：`validate.py provenance --strict` PASS（`VERA20K / GPL / trademark notices present`，0 error）；
+`check_ini --fail-on error mod/MassSkirmish` PASS（0 error / 72 warn，均为原有零售 INI 引用告警）。
+
+## Unreleased（2026-12-03） — 直绘崖面/方形中心岛：尝试后搁置
+
+**背景**：边缘格式化与崖坡补丁移植落地后，继续尝试「按几何直绘崖面 + 画方形中心岛」
+（4 直边 + 4 个 90° 转角 + 4 向坡）。用户实机查看后判定**观感不合格**，要求搁置。
+
+**做了什么**（代码保留，作为证据；不在 SKILL.md 工具表、不进 smoke）：
+
+- `scripts/extract_island_parts.py`：按「台地格拐几个 90°」把边界分成 8 类（4 直边 + 4 角），
+  从母本提取每类的 2×2 多格块部件与 `sub` 相位规则。
+- `scripts/draw_island.py`：矩形台地 + 四边 + 四角 + 可选坡；z 由几何位置决定（rim=hi、boundary+1=lo）；
+  写前/写后各 4 条断言（rim 无 lo、boundary+1 无 hi、面件连续、角件外侧为 lo）。
+- `references/island-parts.toml`：由 `sov08u.map`（snow）生成的部件表。
+
+**数据层结果**：`check_ini --profile map` 0 error、`assert_map` 14 项 PASS、`--verify` PASS、
+面行 22/22 连续、`|dz|` 全图只有 0 与 4、footprint 外 0 格变化。
+期间修掉一个真 bug：**角件先写会占掉 `boundary+1` 的面件位**，导致 S/E 两条边整体偏内一格。
+
+**为什么搁置（三条结构性缺陷）**：
+
+1. 母本角件是**切角**画法，不是真 90°；硬压成直角会产生相邻双面砖。
+2. **四向坡只有 S 向**能从本地母本取到（N/E/W 无可用通道）。
+3. 部件样本太薄：雪图陆地朝向的 N/W 只有 10 个样本、四角 1–9 个；
+   `Silent(1V7).yrm` 在 Δ4 下只有 N=13/S=11/W=54、**没有朝东的崖**，且是 temperate。
+
+**结论**：能力边界文档（`docs/skill-capability-boundaries.md` §2.2/§4）已把「画方形中心岛」列为**不能做**；
+恢复前提与下一步见 [`docs/handoff-terrain-2026-12-03.md`](docs/handoff-terrain-2026-12-03.md)。
+
+## Unreleased（2026-12-03） — 放大图地形修复：`repair_terrain.py`，并部署一张实机对照图
+
+**背景**：阶段 4 的 2× 放大图（`stage4/out/SuperAI-IceLake-1v7-x2-v2.yrm`）静态门禁全绿但实机
+「2 层坏地形、黑块」。要判断新做的边缘/悬崖能力够不够，得先把它修到能看。
+
+**根因（三条，都是实测）**：
+
+- **越界记录**：2×2 复制把 43,080 个源格铺成 172,320 条记录，其中 **12,739 格落在等距菱形外**；
+  菱形内 159,581 格**一格不缺**——所以删掉越界格就得到干净覆盖。
+- **过渡带变 2 格厚**：源图 1 格海岸线复制成 2×2，内圈格只与过渡格相邻（实测 1,557 格既无陆邻也无水邻），
+  且引擎载入时的 LAT 还会再改写 Rough/Sand/Green/Pave 组。
+- **崖面成对重复**：崖面是「顶行(z=5)+面行(z=1)」两格结构，复制后变成**两对**（顶行 y、y+1；面行 y+2、y+3）；
+  且崖件家族是 `900..905`（另有 908/923），**不在** `CliffSet 49..88 / WaterCliff 148..175 / CliffRamp 384..393`
+  三个区间里，所以只按区间判「崖件」会认不出、清不掉旧对。
+
+**改法**：新增 `scripts/repair_terrain.py` + `references/cliff-run-template.toml`（模板逐格取自
+`maps/SuperAI-IceLake-1v7.yrm` 的 `y=48/49, x=147..161` 与坡道 `x=176..184, y=44..47`，不合成）：
+
+- `--drop-stray`：删菱形外记录，断言写后格集 == playfield。
+- `--normalize-z`：杂 z（2/3/4）按连通块归到 `{1,5}`。
+- `--shore auto`：`shore` 组按最近陆/水改写为 `ClearTile`/`WaterSet` 首格（ClearTile 不在任何 LAT 窗口）。
+- `--lip auto`：找**北向唇格**（`z=1` 且正北 `z=5`），4/8 邻接分段，段首 6 格 + 段尾 1 格用 cap、
+  其余按**周期 2**（奇 x 顶 `.0`/面 `.2`，偶 x 顶 `.1`/面 `.3`）逐格盖章；同时清掉成对残留
+  （`(x,y+1)` 与 `(x,y-2)` 命中原家族即改写为 ClearTile，z 不动）。
+- `--ramp auto`：找 9 宽、上方台地 ≥5 行、不压起点的窗口，贴 9×4 坡道单元；通道 dx=2..6 每行降 1 级，
+  肩列保留 Δ4 的崖侧（模板本身就长这样）。
+
+**验证**（静态，**未实机**）：
+
+- 真图：删 12,739 条越界记录（172,320 → 159,581）、z 归一 76 格、`shore` 2,632 格量化（陆 1,329 / 水 1,303）、
+  北向唇 **153 格 / 23 段全部盖章**（5 段带 cap、18 段纯周期、0 段跳过）、清掉 **292 格**成对残件、
+  坡道落在 `x=360..368`（台地 71 行厚）。产物 972,272 字节。
+- 门禁：`check_ini --profile map` **0 error**、`assert_map` **13 项 PASS**、`--verify --before` PASS。
+- lead 独立复核（另写一份解码器，不复用被测代码）：144 个面件正北都配到对应顶件、无悬空顶件、
+  无「相邻两行同为面件」、坡道 36 格逐格等于模板且通道 4/3/2/1、`shore` 0 格、记录格集 == playfield、
+  除预期区域外逐记录不变。
+- 已知残留：`(286,95)/(287,94)/(287,95)` 三格在菱形边界上（北邻格不存在，凑不出顶+面对）；
+  E/W 向唇格 19+23 格本轮不处理。
+- 冒烟新增 N21（`repair_terrain --selftest`，46 checks）。
+
+**部署**：`<游戏目录>\Maps\SuperAI-IceLake-x2-fix.yrm`（图内名 `Super AI Ice Lake 1v7 x2 FIXED`），
+只新增文件、不覆盖既有地图；sha256 与产物一致；删除即回滚。
+
+## Unreleased（2026-12-03） — 阶段 3 卡点：水陆边缘格式化 + 悬崖/坡道补丁移植
+
+**背景**：阶段 3 参考图回归跑通后，地图能力还差两块地形结构：① 水陆过渡带整片不可用
+（`ShorePieces` 组 89..130，IceLake 里 682 格），② 悬崖/转角/坡道完全做不了。
+阶段 2 的岩石墙走的是 `[Terrain]` 地形对象（`add_wall.py`），只能挡路、不改变地形，不能复用。
+
+**根因（两条，都有证据）**：
+
+- 过渡带之所以不可用，是因为引擎**载入时**会重算 LAT：Rough/Sand/Green/Pave 组
+  （snow：131..147 / 696..712 / 713..729 / 734..764）里的瓦片被自动改写成过渡/Beach
+  （`VERA20K-src/src/map/lat.rs:110-169`）。所以「随便换个地面瓦片当岸线」写完就会被改回去。
+- 悬崖**不能靠 z 造型**：引擎没有「z 差 → 生成崖面」的载入期分支（`cliff_materialization.rs`
+  属 RMG 随机图生成器，实测对 FinalAlert2 手绘地图件号命中率 0/16）；而合成瓦片也不可能——
+  实测 `sub` 既不是坐标奇偶的函数、也拟合不上 2x3/3x2/2x2/2x4/4x2 任何块格点（最高 20.8%），
+  没有 TMP 的 width×height 就无法把「几何」映射成 `(tile,sub)`。
+
+**改法**（`ra2-map-architect` 新增 4 脚本 + 2 数据文件，`SKILL.md` 纯追加）：
+
+- `scripts/theater_terrain.py` + `references/theater-tilesets.toml`：把剧场 INI 的组号
+  （`CliffSet/WaterCliffs/CliffRamps/ShorePieces/WaterSet/ClearTile` 等）经各 `[TileSetNNNN]`
+  `TilesInSet` 累加成**绝对瓦片区间**，并算出载入期会被改写的 LAT 窗口。零售 INI 在
+  `.gitignore:29` 的 `data/` 里，所以区间固化进 TOML，`--verify-cache` 与 INI 对账 0 drift。
+- `scripts/format_shore.py`：把固定坐标带格式化成「陆侧 `ClearTile` + 水侧 `WaterSet` 首格」，
+  统一 z；因为 `ClearTile`(**四剧场都是 0**) 不在任何 band、也不在任何 LAT 窗口内，写完不会被改写。
+  写前 7 道断言（带内纯化、瓦片不落 LAT 窗口、陆线为直线、不压起点 4×4、足迹外逐记录不变、格集守恒）。
+- `scripts/add_cliff.py` + `references/cliff-patches.toml`：**整块移植**已验证的崖/坡补丁
+  （逐格照抄 `(tile,sub)`，z 统一平移），外加 `--raise` 抬升半平面做台地。接缝断言要求
+  补丁低侧落在平地、高侧落在台地（`--dz auto` 自动推），跨剧场移植直接拒绝（瓦片按剧场解析）。
+  已取到 24 条补丁：6 直段（E/NE/S/SE/SW/W）、7 转角、1 合成、10 坡道；**N/NW 直段与部分转角
+  在三张雪图里确实无样本**，目录头注如实标注。
+- `scripts/cliff_oracle.py`：诊断器（RMG 件号表 vs 图上实际件号），实测 ±4 双向 0/16，
+  作为「这套约定不适用于手绘图」的分诊仪器保留，**不是真理来源**。
+- `tools/smoke_skills.py`：新增 N17–N20（四个脚本的 `--selftest`）。
+
+**验证**（全部静态，**未实机**）：
+
+- `format_shore.py`：IceLake 副本 `--axis y --anchor 108 --rows 3 --land-rows 2` →
+  带内 603 格全部成为 199 格水面(314) + 201/203 格 `ClearTile`(0)，`sub=0`、`z=1`，`changed=438`；
+  lead 独立解码复核：**足迹外 0 格变化**、记录数 43080 不变、`check_ini --profile map` 0 error。
+- `add_cliff.py`：IceLake 副本 `--patch straight_S --at 90,260 --raise y,259,+,4`（auto dz）→
+  `seam: patch z=6..10 shift=-5 -> 1..5 == ground(1)/lip(5)`；lead 独立解码复核：32 格 `(tile,sub)`
+  变化**全在补丁矩形内**、1245 格 z 增量**恰为 +4**、补丁格 z∈[1,5]、记录数不变、`check_ini` 0 error。
+- 移植本身的可证明性来自 `.research_ra2_ai/.../cliff-recipe.json`：36/36 格 `(tile,sub,z)` 全等、
+  补丁外 0 格变化，且**不需要奇偶对齐**（(2,4) 与 (1,2) 两种偏移都 PASS）；真正约束是等距菱形。
+- `smoke_skills.py` 全绿（N17–N20 已登记）。
+
+**边界**：只证明「落盘数据 == 母本数据 + 统一 z 偏移」，**不证明可走、可渲染、能挡路**；
+没有渲染器，观感只能人工看一眼；非 snow 剧场除 desert 外还没有补丁；整图缩放仍搁置（§3.4）。
+
 ## Unreleased（2026-11-29） — 苏军武直只守家：`ZAI-HELI-WF` 退役 54/53/47 到达动作
 
 **背景**：苏军武直（`SCHP`）队伍只守家不出击，整条 1/2/>=3 座重工阶梯都停在脚本第 0 步。
@@ -350,9 +532,9 @@ cargo test -p vera20k-core --features test-focus,tests-sim-world-techno aircraft
 cargo test -p vera20k-core --features test-focus,tests-sim-world-techno target_scan           # 5 passed / 0 failed
 cargo test -p vera20k-core --features test-focus,tests-sim-combat-d-z greatest_threat          # 59 passed / 0 failed
 python -m tools.cargo_run -- check -p vera20k --lib --bins                                     # exit 0
-python tools\check_retail.py --retail-dir F:\Games\red2 --mod-dir mod\MassSkirmish             # 47（与改前基线相同，无新增）
-python tools\check_retail.py --retail-dir F:\Games\red2 --mod-dir mod\SuperAI                  # OK
-python tools\check.py --game-dir F:\Games\VERA20K --mod MassSkirmish                          # all maps OK
+python tools\check_retail.py --retail-dir <red2 数据目录> --mod-dir mod\MassSkirmish             # 47（与改前基线相同，无新增）
+python tools\check_retail.py --retail-dir <red2 数据目录> --mod-dir mod\SuperAI                  # OK
+python tools\check.py --game-dir <游戏目录> --mod MassSkirmish                          # all maps OK
 python tools\aircraft_probe.py run --out "$env:TEMP\vera-air-fix-1" `
   --map maps\SuperAI-FlatSnow-120-Center.yrm --ai 7 --ticks 6000 `
   --observe Computer1,Computer4,Computer6 --types ORCA,BEAG,ZEP,JUMPJET                       # COMPLETE, 6001 帧
@@ -1171,7 +1353,7 @@ Ares 分裂给的出膛速度是**竖直向下**的 1 雷普顿/帧，`homing::r
 
 **定义**（写进手册 §0.0）：
 
-> 原版 = 官方《红色警戒2：尤里的复仇》的零售数据（`F:\Games\red2\rulesmd.ini` 等），
+> 原版 = 官方《红色警戒2：尤里的复仇》的零售数据（`<red2 数据目录>\rulesmd.ini` 等），
 > **不是**我们 mod 的上一版，**也不是**我们自己新增的 `ZAI*` 条目。
 
 三条推论：① 我们自己的 `ZAI*` 段/追加行/追加键可以随意改删（属 mod 自有内容）；

@@ -2,7 +2,7 @@
 r"""Build the MassSkirmish mod from stock Yuri's Revenge rules.
 
     python tools/build_mass_skirmish.py `
-        --rules-dir F:\Games\red2 --out mod/MassSkirmish --profile stage1
+        --rules-dir "<YR 数据目录>" --out mod/MassSkirmish --profile stage1
 
 The prototype starts from the retail rulesmd/aimd/artmd/mpmodesmd files and
 applies a small, explicit AI package.  It never reads ``mod/SuperAI``.
@@ -276,7 +276,13 @@ def edit_rules(
 
     r.set(general, "BuildSpeed", ".025")
     r.set(general, "MultiplayerAICM", "100000,100000,100000")
-    r.set(general, "TeamDelays", "180,270,360")
+    # The sidebar queue depth (retail 29).  Raised so the player can stack a
+    # full 99-deep queue in one factory; the AI never queues that deep.
+    r.set(general, "MaximumQueuedObjects", "99")
+    # Retail pacing on purpose (2000/2500/3500 frames = 133/167/233 s at 15
+    # frames/s).  Earlier builds used 180,270,360 (12/18/24 s) to flood a
+    # 120-slot map; the retail cadence is the wanted behaviour now.
+    r.set(general, "TeamDelays", "2000,2500,3500")
     r.set(general, "TotalAITeamCap", "16,16,16")
     r.set(general, "DissolveUnfilledTeamDelay", "2400")
     r.set(general, "UseMinDefenseRule", "no")
@@ -522,7 +528,7 @@ Name=Mass Skirmish AI
 Version=0.1.0
 Author=VERA20K-SuperAI contributors
 About=Stage 1 prototype: official YR rules, 120-AI mass skirmish AI. BuildLimit was removed from construction yards, MCVs and superweapons because VERA20k's AI factory ignores it; it only constrained the human sidebar. The current throttle is AIRestrictReplaceTime=15 (1 second of lost-node replan delay, measured in-game to reduce overbuilding). AIBuildCounts remains a planning target (3 per superweapon type in Stage 1), not a hard cap. Construction yards stay AIBuildThis=yes: setting it to no empties the AI base-plan seed and makes the AI build only power/defences. %(expansion)sThe base plan's own rebuild of a destroyed yard is not part of that cap. Attacks leave immediately and decapitate construction yards first.
-Terms=Tools and docs MIT; rules/maps are fan-derived, non-commercial use only.
+Terms=Code and docs GPLv3 + additional terms (LICENSE, LEGAL.md); rules/maps are fan-derived, non-commercial use only.
 
 [Files]
 Rules=rulesmd.ini
@@ -557,7 +563,7 @@ def sha256(path: str) -> str:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--rules-dir", default=r"F:\Games\red2")
+    parser.add_argument("--rules-dir", default=os.environ.get("YR_DATA_DIR", ""))
     parser.add_argument("--out", default=os.path.join("mod", "MassSkirmish"))
     parser.add_argument("--profile", choices=("stage1", "max"), default="stage1")
     parser.add_argument("--max-bases", type=int, default=None,
@@ -573,6 +579,8 @@ def main() -> int:
                              "retail one-storm game, 20 lets every charged Weather "
                              "Control Device strike at once")
     args = parser.parse_args()
+    if not args.rules_dir:
+        raise SystemExit("--rules-dir is required (or set YR_DATA_DIR)")
 
     max_bases = args.max_bases or args.base_target or (1 if args.profile == "stage1" else 20)
     sw_copies = args.sw_copies or (3 if args.profile == "stage1" else 20)
@@ -617,7 +625,7 @@ def main() -> int:
     report.append("MassSkirmish build report")
     report.append("profile=%s max_bases=%d sw_copies=%d" % (args.profile, max_bases, sw_copies))
     report.append("lightning_concurrency=%d" % args.lightning_concurrency)
-    report.append("rules_dir=%s" % args.rules_dir)
+    report.append("rules_dir=%s" % os.path.basename(os.path.normpath(args.rules_dir)))
     report.append("")
     for key, value in rules_stats.items():
         report.append("%s=%r" % (key, value))

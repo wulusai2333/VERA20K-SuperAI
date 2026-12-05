@@ -35,7 +35,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import build_maps as bm  # noqa: E402
 import veramap as vm  # noqa: E402
 
-DEFAULT_SETUPS = r"F:\Games\VERA20K\SkirmishSetups.ini"
+DEFAULT_SETUPS = os.environ.get("SKIRMISH_SETUPS", "")
 
 
 def map_key(name: str) -> str:
@@ -111,6 +111,8 @@ def main() -> int:
                         help="computer seats to write (default 119 of 120 starts)")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
+    if not args.setups:
+        raise SystemExit("--setups is required (or set SKIRMISH_SETUPS)")
 
     if not os.path.isfile(args.setups):
         raise SystemExit("%s not found; start the game once so it writes one"

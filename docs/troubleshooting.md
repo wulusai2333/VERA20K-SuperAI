@@ -22,14 +22,14 @@ vera20k.exe --probe --ra2-dir "<YR 数据>" --mod SuperAI
 
 ### AI 行为像原版，模组好像没生效
 
-先看 `F:\Games\VERA20K\logs\ra2.log` 里有没有这一行：
+先看 `<游戏目录>\logs\ra2.log` 里有没有这一行：
 
 ```text
 WARN vera20k::app::mods] Mod MassSkirmish did not finish its last start; playing without it once
 ```
 
 - 这是引擎的保护，不是模组坏了：上一局**崩溃/强杀**会在 settings 目录留下 `mod-start.txt`
-  （游戏根目录 `F:\Games\VERA20K\mod-start.txt`），下一次正常启动就会**只跳过这一次**，
+  （游戏根目录 `<游戏目录>\mod-start.txt`），下一次正常启动就会**只跳过这一次**，
   并顺手清掉记录。日志里此时加载的是零售 INI（`rulesmd.ini … from expandmd01.mix`、
   `aimd.ini … from ra2md.mix`）。
 - 处理：**再启动一次游戏**即可（记录已清）。想立刻确认就删掉那个 `mod-start.txt`。
@@ -85,8 +85,8 @@ python tools/crash_symbolize.py --dump "$env:LOCALAPPDATA\CrashDumps\vera20k.exe
 ```
 
 它只读 dump 与 `vera20k.pdb`；**exe 与 pdb 必须来自同一次构建**（本机安装版与
-`F:\Games\VERA20K-src\target\release\vera20k.exe` 的 SHA256 相同才可用）。
-同时保留 `F:\Games\VERA20K\logs\ra2.log`（崩溃前的最后一段是最关键的现场）。
+`<VERA20K-src>\target\release\vera20k.exe` 的 SHA256 相同才可用）。
+同时保留 `<游戏目录>\logs\ra2.log`（崩溃前的最后一段是最关键的现场）。
 
 - 临时规避：把同屏 AI 数降到 7–8；崩溃报告请附 dump 路径与 `ra2.log`。
 

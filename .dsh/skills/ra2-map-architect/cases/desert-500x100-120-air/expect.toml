@@ -1,0 +1,120 @@
+# Acceptance case, NOT a skill contract.
+#
+# A case is data: [build] is what the generator consumes, [expect] is what the
+# checker must additionally prove.  Nothing in scripts/ or SKILL.md's generic
+# sections may assume these numbers; another case is free to differ.
+#
+# Build / check (write the scratch output outside the repo, not into maps/):
+#   python .dsh/skills/ra2-map-architect/scripts/map_edit.py build \
+#       --case cases/desert-500x100-120-air --out <临时目录>/case.yrm
+#   python .dsh/skills/ra2-map-architect/scripts/assert_map.py \
+#       --src <临时目录>/case.yrm --expect cases/desert-500x100-120-air
+
+[build]
+name = "Super AI Desert 500 120 Air"
+out = "maps/SuperAI-Desert500-120-Air.yrm"
+# Flat terrain donor: only its [IsoMapPack5] cell coordinates are reused.
+source_map = "maps/SuperAI-Flat120.yrm"
+size = [0, 0, 504, 112]
+local_size = [2, 5, 500, 100]
+header = { width = 499, height = 100 }
+players = 120
+game_modes = "standard, teamgame, megawealth, duel, meatgrind, navalwar"
+
+[build.basic]
+Name = "Super AI Desert 500 120 Air"
+FreeRadar = "yes"
+NewINIFormat = 4
+MultiplayerOnly = 1
+Official = "no"
+MinPlayer = 2
+MaxPlayer = 120
+MinPlayers = 2
+MaxPlayers = 120
+TiberiumGrows = "no"
+TiberiumSpreads = "no"
+
+# desertmd.ini [General] ClearTile=0 (tile set 0000, FileName=Clear,
+# TilesInSet=1).  A different theatre/case passes its own tile here.
+[build.terrain]
+theater = "DESERT"
+tile = 0
+sub = 0
+z = 4
+
+# 3 groups x 8 columns x 5 rows, column-first; 16 cells apart on both screen
+# axes; 32 extra cells between groups; fall back to 14 then 12 if needed.
+[build.layout]
+groups = 3
+cols = 8
+rows = 5
+dx = 16
+dy = 16
+group_gap = 32
+spacings = [16, 14, 12]
+
+# One rock staircase per inter-group seam: Land=Rock, NoUseTileLandType=true,
+# IsARock=true, default 7/7 occupation bits (blocks infantry + vehicles).
+[build.barriers]
+count = 2
+object = "SROCK01"
+
+# Desert dusk.  Red/Green/Blue are the engine-read keys; the *Tint spellings
+# are kept for map editors.
+[build.lighting]
+Ambient = 0.90
+Red = 1.00
+Green = 0.76
+Blue = 0.52
+RedTint = 1.00
+GreenTint = 0.76
+BlueTint = 0.52
+Ground = 0.02
+Level = 0.032
+IonAmbient = 0.90
+IonRed = 0.95
+IonGreen = 0.62
+IonBlue = 0.35
+IonGround = 0.0
+IonLevel = 0.0
+
+# No ore: income comes from building ProduceCash.  Delay counts down to zero,
+# so Delay-1 frames elapse between payouts; 16 -> 15 frames == one second.
+[build.economy]
+buildings = ["GAREFN", "NAREFN", "YAREFN"]
+immortal = ["SROCK01"]
+
+[build.economy.keys]
+ProduceCashDelay = 16
+ProduceCashAmount = 100
+
+[build.economy.immortal_keys]
+Immune = "yes"
+
+[build.triggers]
+reveal = true
+hunt = true
+hunt_per_house = true
+hunt_interval = 300
+hunt_stagger = 2
+
+# Air + anti-air only.  KIROV is an alias for the retail ZEP (Kirov Airship).
+[build.rules_gate]
+enabled = true
+whitelist = [
+    "ORCA", "BEAG", "SHAD", "KIROV", "SCHP", "DISK", "FV", "HTK", "YTNK",
+    "FLAKT", "GGI", "NASAM", "NAFLAK", "YAGGUN",
+]
+keep = [
+    "AMCV", "SMCV", "PCV",
+    "HARV", "CMIN", "SMIN",
+    "ENGINEER", "SENGINEER", "YENGINEER",
+]
+
+[build.rules_gate.aliases]
+KIROV = "ZEP"
+
+[expect]
+flat = true
+no_overlay = true
+regions = 3

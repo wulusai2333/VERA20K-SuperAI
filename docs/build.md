@@ -166,7 +166,7 @@ python tools/build_maps.py retrigger \
 `HouseTracking`/`game_alive` 的有效判定，实机会“卖基地立刻结束”。地图重建后必须重跑：
 
 ```bash
-python tools/add_spectator_anchor.py --all
+python tools/add_spectator_anchor.py --all --out maps
 ```
 
 工具按 `Size`/`LocalSize`/`[IsoMapPack5]` 计算 playfield，选**图内**、离 0 号航点 3–8 格、
@@ -245,12 +245,12 @@ python tools/build_maps.py uniform --src raw.yrm --out flat.yrm --tile 418 --hei
 python tools/build_maps.py nohunt --src maps/SuperAI-Flat200.yrm
 ```
 
-`maps/` 下 8 张图就是这样处理的。**别再对成品图跑 `retrigger`**：它会重建
+`maps/` 下 9 张图就是这样处理的。**别再对成品图跑 `retrigger`**：它会重建
 `[Triggers]/[Events]/[Actions]/[Tags]` 四段，把观察者锚点一起删掉。若确实要从零换触发器：
 
 ```bash
 python tools/build_maps.py retrigger --src maps/X.yrm --out maps/X.yrm --triggers full --no-hunt
-python tools/add_spectator_anchor.py --all
+python tools/add_spectator_anchor.py --all --out maps
 ```
 
 `--no-hunt` 让 `flat` / `ice` / `ice120` / `retrigger` 不写 `AIHunt*`；`nohunt` 只删它们。
@@ -344,6 +344,11 @@ python tools/build_maps.py audit --placement --simulate-auto \
 > v3.13.5 的地图带 20 秒 AIHunt；本仓库 2026-11-29 起**地图不带 AIHunt**
 > （`retrigger … --no-hunt`），因此表中地图产物不再与 v3.13.5 逐字节一致。
 > `rulesmd.ini` / `aimd.ini` / `ares.csf` 仍一致。
+>
+> 2026-12-03 起 `encode_terrain` 默认 **FA2 写法**（70 字符行、无结尾标记、LZO 块首字节 ≤17），
+> 产物能被官方编辑器 FinalAlert 2 打开。上表地图的“逐字节一致”是 **legacy** 编码下
+> 的结果；要复现表中 hash，在 `flat` / `uniform` 上加 `--map-encoding legacy`。
+> 旧图转 FA2 写法用 `python tools/reencode_fa2.py --src <图> --in-place`。
 
 模组构建依赖原版规则文件的字节内容；不同语言版本（`rulesmd.ini` 被本地化修改过）
 会导致 `RULES_EDITS` 找不到原值而报错，这是有意的保护。
@@ -408,9 +413,9 @@ python tools/install.py --game-dir "<游戏目录>" --enable --mod SuperAI
 不带 `--mod` 时指向它），不覆盖 `mod/SuperAI`：
 
 ```powershell
-python tools/build_mass_skirmish.py --rules-dir F:\Games\red2 --out mod\MassSkirmish --profile stage1
-python tools/install.py --game-dir F:\Games\VERA20K --no-maps
-python tools/check.py --game-dir F:\Games\VERA20K --only-map SuperAI-IceLake-120-NoOre.yrm
+python tools/build_mass_skirmish.py --rules-dir <red2 数据目录> --out mod\MassSkirmish --profile stage1
+python tools/install.py --game-dir <游戏目录> --no-maps
+python tools/check.py --game-dir <游戏目录> --only-map SuperAI-IceLake-120-NoOre.yrm
 ```
 
 - `--profile stage1`：4 座厂 + 每类 3 座超武，先跑通。
